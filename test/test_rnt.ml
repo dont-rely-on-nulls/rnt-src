@@ -9,5 +9,6 @@ let all_suites =
   @ Unit.Evaluators.FOL.suites ()
   @ Unit.Karuta.Translator.suites ()
   @ Integration.Registration.suites ()
+  @ Integration.Karuta.suites ()
 
 let () = Alcotest.run "RNT" all_suites
