@@ -55,7 +55,10 @@
         });
 
       devShells = forAllSystems (pkgs:
-        let ocamlPackages = pkgs.ocamlPackages; in
+        let
+          ocamlPackages = pkgs.ocamlPackages;
+          beamPackages = pkgs.beam27Packages;
+        in
         {
           default = pkgs.mkShell {
             inputsFrom = [ self.packages.${pkgs.system}.default ];
@@ -65,7 +68,7 @@
               utop
               qcheck-core
               qcheck-alcotest
-            ]);
+            ]) ++ [ beamPackages.erlang pkgs.erlang-language-platform ];
           };
         });
     };
