@@ -90,11 +90,10 @@ module FingerTree = struct
   let filter_map f =
     BatFingerTree.fold_left
       (fun acc elem ->
-        match f elem with None -> acc | Some result -> BatFingerTree.snoc acc result)
+        match f elem with None -> acc | Some result -> BatFingerTree.snoc acc result )
       BatFingerTree.empty
 
   let concat xss = BatFingerTree.fold_left BatFingerTree.append BatFingerTree.empty xss
-
   let concat_mapm f xs = BatFingerTree.map f xs |> sequence |> Stdlib.Result.map concat
 end
 
