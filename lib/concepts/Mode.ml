@@ -17,5 +17,5 @@ let exhaustible modes bound =
 
 let project attributes = List.filter (fun {bound; _} -> BatSet.String.subset bound attributes)
 
-let given attributes =
-  List.map (fun {bound; yields} -> {bound= BatSet.String.diff bound attributes; yields})
+let given attribute =
+  List.map (fun {bound; yields} -> {bound= BatSet.String.remove attribute bound; yields})

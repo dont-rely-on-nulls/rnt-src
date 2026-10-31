@@ -13,4 +13,4 @@ val exhaustible : t -> attributes -> bool
 (** the modes still usable when only [attributes] can be bound. *)
 val project : attributes -> t -> t
 
-val given : attributes -> t -> t
+val given : string -> t -> t

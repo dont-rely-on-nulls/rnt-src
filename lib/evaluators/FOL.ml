@@ -171,8 +171,10 @@ let rec modes =
   | Where (plan, binding) -> (
       let* modes = modes plan in
       match plan with
-      | Base relation when Option.is_some (index_for relation binding) ->
-          Ok (Concepts.Mode.given (bound binding) modes)
+      | Base relation -> (
+        match index_for relation binding with
+        | Some (_, attribute) -> Ok (Concepts.Mode.given attribute modes)
+        | None -> Ok modes )
       | _ -> Ok modes )
 
 let project description relation =
