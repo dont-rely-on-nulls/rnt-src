@@ -38,6 +38,8 @@ module FingerTree : sig
   val filter_map : ('a -> 'b option) -> 'a BatFingerTree.t -> 'b BatFingerTree.t
   val concat : 'a BatFingerTree.t BatFingerTree.t -> 'a BatFingerTree.t
   val concat_mapm : ('a -> ('b BatFingerTree.t, 'e) result) -> 'a BatFingerTree.t -> ('b BatFingerTree.t, 'e) result
+  val sort : ('a -> 'a -> int) -> 'a BatFingerTree.t -> 'a BatFingerTree.t
+  val group : ('a -> 'a -> int) -> 'a BatFingerTree.t -> 'a BatFingerTree.t BatFingerTree.t
 end
 
 module Fun : sig
