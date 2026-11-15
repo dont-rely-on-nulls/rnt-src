@@ -113,6 +113,14 @@ module Bencode = struct
   let as_int = function Int n -> Ok n | _ -> Error (Error.type_mismatch ~expected:"integer")
   let as_list = function List l -> Ok l | _ -> Error (Error.type_mismatch ~expected:"list")
   let as_dict = function Dict d -> Ok d | _ -> Error (Error.type_mismatch ~expected:"dict")
+  let of_map f map = Dict (List.map (fun (k, v) -> k, f v) (BatMap.String.bindings map))
+
+  let to_map f data =
+    let open Utilities.Result in
+    let* kvs = as_dict data in
+    List.map (fun (k, v) -> f v |> Result.map (fun v -> k, v)) kvs
+    |> Utilities.List.sequence
+    |> Result.map BatMap.String.of_list
 
   let of_bytes (bytes : bytes) : (t, Condition.condition) result =
     let open Utilities.Result in

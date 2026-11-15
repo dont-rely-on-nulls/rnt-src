@@ -9,11 +9,7 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
       attributes= BatMap.String.empty |> BatMap.String.add "name" (Concepts.Value.String "Alaric")
     }
 
-  let employee name age =
-    { Concepts.Tuple.type_= "employee";
-      attributes=
-        BatMap.String.of_list ["name", Concepts.Value.String name; "age", Concepts.Value.Integer age]
-    }
+  let employee = Helpers.employee
 
   let named name =
     { Concepts.Tuple.type_= "employee";
@@ -152,7 +148,7 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
       (bindings projected)
 
   let refuse_a_program_that_reads_itself conn =
-    let expanded =
+    Helpers.refuses "the expansion stopped at the cycle" "cyclic-program"
       begin
         let open Utilities.Result in
         let stored_path = Kernel.Path.("stored" @/ this) in
@@ -160,12 +156,6 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
         let* root = namespace ["stored", stored] in
         Rnt.Evaluators.FOL.(instantiate root (Base stored_path))
       end
-    in
-    check bool "the expansion stopped at the cycle" true
-      ( match expanded with
-      | Error condition ->
-          BatString.starts_with (Concepts.Condition.to_string_hum condition) "cyclic-program"
-      | Ok _ -> false )
 
   let shape modes =
     List.map
@@ -190,17 +180,188 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
     let holds term tuple = ask term (fun r -> Protocols.Relation.contains r tuple) in
     check
       (list (pair (list string) string))
-      "a base relation keeps the lookup by hash"
-      [[], "finite"; ["age"; "name"], "bounded(1)"]
+      "a base relation keeps the lookup by hash and one lookup per index"
+      [[], "finite"; ["age"; "name"], "bounded(1)"; ["age"], "finite"; ["name"], "finite"]
       (modes employees);
     check
       (list (pair (list string) string))
       "its projection keeps only what a projected tuple can bind"
-      [[], "finite"]
+      [[], "finite"; ["name"], "finite"]
       (modes names);
     check bool "the base decides by its own test" true (holds employees (employee "Alaric" 42));
     check bool "the projection decides by reading" true (holds names (named "Alaric"));
     check bool "and refuses a stranger" false (holds names (named "Gunther"))
+
+  let aged age = BatMap.String.singleton "age" (Concepts.Value.Integer age)
+  let called name = BatMap.String.singleton "name" (Concepts.Value.String name)
+  let staff = [employee "Alaric" 42; employee "Brunhild" 30; employee "Gunther" 42]
+
+  module F = Rnt.Evaluators.FOL
+
+  let indexed ?(scanned = ref false) ?(looked = ref []) modes =
+    let cursor tuples = Kernel.Generator.cursor_of (fun ~yield -> List.iter yield tuples; Ok ()) in
+    let schema domain = {Protocols.Schematics.domain; provenance= []} in
+    Kernel.Prototype.mixture
+      Protocols.
+        [ Relation.make
+            object
+              method contains _ = Ok false
+              method modes = Ok modes
+            end;
+          Enumerable.make
+            object
+              method enumerate =
+                scanned := true;
+                Ok (cursor staff)
+            end;
+          Indexed.make
+            object
+              method indexes = ["age"]
+
+              method lookup attribute value =
+                looked := attribute :: !looked;
+                Ok
+                  (cursor
+                     (List.filter
+                        (fun tuple ->
+                          BatMap.String.find_opt attribute tuple.Concepts.Tuple.attributes
+                          |> Option.fold ~none:false ~some:(Concepts.Value.equal value) )
+                        staff ) )
+            end;
+          Schematics.make
+            object
+              method describe () =
+                Ok
+                  (Schematics.Relation
+                     (BatMap.String.of_list ["name", schema "string"; "age", schema "integer"]) )
+            end ]
+
+  let restrict_through_an_index () =
+    let scanned = ref false and looked = ref [] in
+    let relation =
+      indexed ~scanned ~looked
+        Concepts.[Mode.mode [] Cardinality.Finite; Mode.mode ["age"] Cardinality.Finite]
+    in
+    let found =
+      F.(
+        execute
+          (Where
+             ( Base relation,
+               BatMap.String.of_list
+                 ["age", Concepts.Value.Integer 42; "name", Concepts.Value.String "Alaric"] ) ) )
+      |> Utilities.Result.(fun result -> result |>> drain)
+      |> Helpers.condition_as_failure
+    in
+    check
+      (list (list (pair string Helpers.value)))
+      "the one tuple agreeing with every bound attribute"
+      [["age", Concepts.Value.Integer 42; "name", Concepts.Value.String "Alaric"]]
+      (bindings found);
+    check bool "the relation was never scanned" false !scanned;
+    check (list string) "its index was looked up once" ["age"] !looked
+
+  let a_restriction_ends_only_through_its_index () =
+    let ends modes binding =
+      F.execute (F.Where (F.Base (indexed modes), binding))
+      |> Utilities.Result.(
+           fun result ->
+             result
+             |>> fun relation ->
+             Protocols.Handle.releasing relation (fun () ->
+                 Result.bind (Protocols.Relation.require relation) Protocols.Relation.modes
+                 |> Result.map (fun modes -> Concepts.Mode.exhaustible modes BatSet.String.empty) ) )
+      |> Helpers.condition_as_failure
+    in
+    let endless = Concepts.Mode.mode [] Concepts.Cardinality.Countable in
+    let by attribute = Concepts.Mode.mode [attribute] Concepts.Cardinality.Finite in
+    check bool "a binding the index reads ends" true (ends [endless; by "age"] (aged 42));
+    check bool "a binding no index reads does not" false
+      (ends [endless; by "age"] (called "Alaric"));
+    check bool "nor does one that would end only through an attribute without an index" false
+      (ends
+         [endless; by "name"]
+         (BatMap.String.add "name" (Concepts.Value.String "Alaric") (aged 42)) )
+
+  let restrict_a_stored_relation conn =
+    let run term f =
+      begin
+        let open Utilities.Result in
+        let* relation = H.relation conn ["name"; "age"] staff in
+        let* result = eval (directory ["employee", relation]) term in
+        f result
+      end
+      |> Helpers.condition_as_failure
+    in
+    let asking term f =
+      run term (fun result ->
+          Protocols.Handle.releasing result (fun () ->
+              Result.bind (Protocols.Relation.require result) f ) )
+    in
+    check
+      (list (list (pair string Helpers.value)))
+      "every tuple holding the bound value"
+      [ ["age", Concepts.Value.Integer 42; "name", Concepts.Value.String "Alaric"];
+        ["age", Concepts.Value.Integer 42; "name", Concepts.Value.String "Gunther"] ]
+      (bindings (run (F.Where (employees, aged 42)) drain));
+    check
+      (list (list (pair string Helpers.value)))
+      "a restriction reaches through a projection"
+      [["name", Concepts.Value.String "Alaric"]]
+      (bindings (run (F.Where (names, called "Alaric")) drain));
+    check
+      (list (list (pair string Helpers.value)))
+      "restrictions that disagree hold nothing" []
+      (bindings (run (F.Where (F.Where (employees, aged 42), aged 30)) drain));
+    check bool "a tuple agreeing with the binding is held" true
+      (asking
+         (F.Where (employees, aged 42))
+         (fun r -> Protocols.Relation.contains r (employee "Gunther" 42)) );
+    check bool "a tuple disagreeing with it is not" false
+      (asking
+         (F.Where (employees, aged 42))
+         (fun r -> Protocols.Relation.contains r (employee "Brunhild" 30)) )
+
+  let restrict_inside_a_stored_program conn =
+    let inner = F.Project (F.Where (employees, aged 42), BatFingerTree.singleton "name") in
+    let pushed, found =
+      begin
+        let open Utilities.Result in
+        let* relation = H.relation conn ["name"; "age"] staff in
+        let* stored = store conn inner in
+        let* root = namespace ["employee", relation; "stored", stored] in
+        let* plan =
+          F.instantiate root (F.Where (F.Base Kernel.Path.("stored" @/ this), called "Gunther"))
+        in
+        let pushed =
+          match plan with
+          | F.Project (F.Where (F.Base _, binding), _) -> BatMap.String.cardinal binding = 2
+          | _ -> false
+        in
+        let* result = F.execute plan in
+        let* found = drain result in
+        Ok (pushed, found)
+      end
+      |> Helpers.condition_as_failure
+    in
+    check string "a restriction survives its encoding" (F.encode inner)
+      (F.encode (Helpers.condition_as_failure (F.decode (F.encode inner))));
+    check bool "the restriction moved below the stored projection and joined its own" true pushed;
+    check
+      (list (list (pair string Helpers.value)))
+      "and both restrictions held"
+      [["name", Concepts.Value.String "Gunther"]]
+      (bindings found)
+
+  let refuse_a_restriction_on_a_missing_attribute conn =
+    let refused message term =
+      Helpers.refuses message "unknown-attribute"
+        (Result.bind
+           (H.relation conn ["name"; "age"] staff)
+           (fun relation -> eval (directory ["employee", relation]) term) )
+    in
+    refused "an attribute the relation lacks"
+      (F.Where (employees, BatMap.String.singleton "salary" (Concepts.Value.Integer 1)));
+    refused "an attribute projected away" (F.Where (names, aged 42))
 
   let counter ?(produced = ref 0) ?(closed = ref false) () =
     let description =
@@ -237,7 +398,8 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
     check bool "and was closed with its consumer" true !closed
 
   let an_endless_projection_cannot_decide () =
-    let asked =
+    Helpers.refuses "it fails as undecidable instead of reading without end"
+      "undecidable-membership"
       begin
         let open Utilities.Result in
         let* result = values (counter ()) in
@@ -246,14 +408,6 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
           { Concepts.Tuple.type_= "counter";
             attributes= BatMap.String.singleton "value" (Concepts.Value.Integer 7) }
       end
-    in
-    check bool "it fails as undecidable instead of reading without end" true
-      ( match asked with
-      | Error condition ->
-          BatString.starts_with
-            (Concepts.Condition.to_string_hum condition)
-            "undecidable-membership"
-      | Ok _ -> false )
 
   let a_result_owns_the_relations_of_its_plan () =
     let released = ref false in
@@ -294,6 +448,15 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
           (H.with_connection refuse_a_program_that_reads_itself "fol-test");
         test_case "a-projection-keeps-the-modes-it-can-bind" `Quick
           (H.with_connection a_projection_keeps_the_modes_it_can_bind "fol-test");
+        test_case "restrict-through-an-index" `Quick restrict_through_an_index;
+        test_case "a-restriction-ends-only-through-its-index" `Quick
+          a_restriction_ends_only_through_its_index;
+        test_case "restrict-a-stored-relation" `Quick
+          (H.with_connection restrict_a_stored_relation "fol-test");
+        test_case "restrict-inside-a-stored-program" `Quick
+          (H.with_connection restrict_inside_a_stored_program "fol-test");
+        test_case "refuse-a-restriction-on-a-missing-attribute" `Quick
+          (H.with_connection refuse_a_restriction_on_a_missing_attribute "fol-test");
         test_case "pull-one-tuple-at-a-time" `Quick pull_one_tuple_at_a_time;
         test_case "an-endless-projection-cannot-decide" `Quick an_endless_projection_cannot_decide;
         test_case "a-result-owns-the-relations-of-its-plan" `Quick

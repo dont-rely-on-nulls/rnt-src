@@ -12,7 +12,7 @@ module Error = struct
     condition "not-a-fol-program" "The evaluator was given a program of another kind" empty
 
   let unknown_attribute name =
-    condition "unknown-attribute" "A plan projected an attribute its relation does not have"
+    condition "unknown-attribute" "A plan named an attribute its relation does not have"
       ("attribute" |=| Concepts.Value.String name)
 
   let malformed_program () =
@@ -26,7 +26,13 @@ end
 
 let name = "fol"
 
-type 'r term = Base of 'r | Project of 'r term * string BatFingerTree.t
+type binding = Concepts.Value.value BatMap.String.t
+
+type 'r term =
+  | Base of 'r
+  | Project of 'r term * string BatFingerTree.t
+  | Where of 'r term * binding
+
 type plan = Protocols.Handle.t term
 type Kernel.Program.kind += Fol of Kernel.Path.t term
 
@@ -42,6 +48,12 @@ let rec bencode_of_term =
           Bencode.Dict
             ["term", bencode_of_term term; "attributes", strings (BatFingerTree.to_list attributes)]
         )
+  | Where (term, binding) ->
+      Bencode.Tagged
+        ( 'w',
+          Bencode.Dict
+            [ "term", bencode_of_term term;
+              "binding", Bencode.of_map Concepts.Tuple.bencode_of_value binding ] )
 
 let rec term_of_bencode =
   let open Utilities.Result in
@@ -56,10 +68,41 @@ let rec term_of_bencode =
       let* term = Bencode.field "term" data |>> term_of_bencode in
       let* attributes = Bencode.field "attributes" data |>> strings in
       Ok (Project (term, BatFingerTree.of_list attributes))
+  | Bencode.Tagged ('w', data) ->
+      let* term = Bencode.field "term" data |>> term_of_bencode in
+      let* binding =
+        Bencode.field "binding" data |>> Bencode.to_map Concepts.Tuple.value_of_bencode
+      in
+      Ok (Where (term, binding))
   | _ -> Error (Error.malformed_program ())
 
 let encode term = bencode_of_term term |> Bencode.to_bytes |> Bytes.to_string
 let decode source = Utilities.Result.(Bencode.of_bytes (Bytes.of_string source) |>> term_of_bencode)
+let bound binding = BatSet.String.of_enum (BatMap.String.keys binding)
+let names attributes = BatSet.String.of_list (BatFingerTree.to_list attributes)
+
+let merge outer inner =
+  BatMap.String.fold
+    (fun name value merged ->
+      Option.bind merged (fun merged ->
+          match BatMap.String.find_opt name merged with
+          | None -> Some (BatMap.String.add name value merged)
+          | Some held -> if Concepts.Value.equal value held then Some merged else None ) )
+    outer (Some inner)
+
+let rec sink binding = function
+  | Project (term, attributes) when BatSet.String.subset (bound binding) (names attributes) ->
+      Project (sink binding term, attributes)
+  | Where (term, inner) as restricted -> (
+    match merge binding inner with
+    | Some merged -> Where (term, merged)
+    | None -> Where (restricted, binding) )
+  | term -> Where (term, binding)
+
+let rec push = function
+  | Base relation -> Base relation
+  | Project (term, attributes) -> Project (push term, attributes)
+  | Where (term, binding) -> sink binding (push term)
 
 (* TODO: To strenghten our checks for self references, we need to
    construct a graph and see raise a condition if there are self
@@ -87,25 +130,36 @@ let instantiate within =
     | Project (term, attributes) ->
         let* plan = bind expanding term in
         Ok (Project (plan, attributes))
+    | Where (term, binding) ->
+        let* plan = bind expanding term in
+        Ok (Where (plan, binding))
   in
-  bind []
+  fun term -> bind [] term |> Result.map push
 
-let restrict attributes description =
-  let open Utilities.Result in
-  Utilities.FingerTree.foldm_left
-    (fun restricted name ->
-      let* attribute =
-        BatMap.String.find_opt name description
-        |> Option.to_result ~none:(Error.unknown_attribute name)
-      in
-      Ok (BatMap.String.add name attribute restricted) )
-    BatMap.String.empty attributes
+let known heading names =
+  match List.find_opt (fun name -> not (BatMap.String.mem name heading)) names with
+  | Some name -> Error (Error.unknown_attribute name)
+  | None -> Ok heading
+
+let subheading attributes heading =
+  known heading (BatFingerTree.to_list attributes)
+  |> Result.map (BatMap.String.filter (fun name _ -> BatSet.String.mem name (names attributes)))
 
 let rec describe =
   let open Utilities.Result in
   function
   | Base relation -> Protocols.Relation.heading relation
-  | Project (plan, attributes) -> describe plan |>> restrict attributes
+  | Project (plan, attributes) -> describe plan |>> subheading attributes
+  | Where (plan, binding) ->
+      describe plan |>> fun heading -> known heading (BatSet.String.elements (bound binding))
+
+let index_for relation binding =
+  let open Utilities.Option in
+  let* indexed = Protocols.Indexed.from relation in
+  let* attribute =
+    List.find_opt (fun a -> BatMap.String.mem a binding) (Protocols.Indexed.indexes indexed)
+  in
+  Some (indexed, attribute)
 
 let rec modes =
   let open Utilities.Result in
@@ -114,37 +168,50 @@ let rec modes =
       let* relation = Protocols.Relation.require relation in
       Protocols.Relation.modes relation
   | Project (plan, attributes) ->
-      modes plan
-      |> Result.map
-           (Concepts.Mode.project (BatSet.String.of_list (BatFingerTree.to_list attributes)))
+      modes plan |> Result.map (Concepts.Mode.project (names attributes))
+  | Where (plan, binding) ->
+      let* modes = modes plan in
+      let index = match plan with Base relation -> index_for relation binding | _ -> None in
+      Ok
+        (Option.fold ~none:modes
+           ~some:(fun (_, attribute) -> Concepts.Mode.given attribute modes)
+           index )
 
 let project description relation =
+  let seen = ref BatSet.String.empty in
+  Protocols.Enumerable.cursor relation
+  |> Result.map
+       (Kernel.Generator.filter_map (fun tuple ->
+            let tuple =
+              { tuple with
+                attributes=
+                  BatMap.String.filter
+                    (fun name _ -> BatMap.String.mem name description)
+                    tuple.Concepts.Tuple.attributes }
+            in
+            let key = Concepts.Tuple.hash tuple |> Concepts.Hash.to_raw_string in
+            if BatSet.String.mem key !seen then None
+            else begin
+              seen := BatSet.String.add key !seen;
+              Some tuple
+            end ) )
+
+let agrees binding {Concepts.Tuple.attributes; _} =
+  BatMap.String.for_all
+    (fun name value ->
+      Option.fold ~none:false ~some:(Concepts.Value.equal value)
+        (BatMap.String.find_opt name attributes) )
+    binding
+
+let restriction binding relation =
   let open Utilities.Result in
-  let* cursor = Protocols.Enumerable.cursor relation in
-  let produce ~yield =
-    let* scan = Protocols.Cursor.require cursor in
-    let rec distinct seen =
-      let* next = Protocols.Cursor.next scan in
-      match next with
-      | None -> Ok ()
-      | Some tuple ->
-          let tuple =
-            { tuple with
-              attributes=
-                BatMap.String.filter
-                  (fun name _ -> BatMap.String.mem name description)
-                  tuple.Concepts.Tuple.attributes }
-          in
-          let key = Concepts.Tuple.hash tuple |> Concepts.Hash.to_raw_string in
-          if BatSet.String.mem key seen then distinct seen
-          else begin
-            yield tuple;
-            distinct (BatSet.String.add key seen)
-          end
-    in
-    distinct BatSet.String.empty
+  let* cursor =
+    match index_for relation binding with
+    | Some (indexed, attribute) ->
+        Protocols.Indexed.lookup indexed attribute (BatMap.String.find attribute binding)
+    | None -> Protocols.Enumerable.cursor relation
   in
-  Ok (Kernel.Generator.cursor_of ~finally:(fun () -> Protocols.Handle.release cursor) produce)
+  Ok (Kernel.Generator.filter (agrees binding) cursor)
 
 let contains relation tuple =
   Result.bind (Protocols.Relation.require relation) (fun r -> Protocols.Relation.contains r tuple)
@@ -167,6 +234,16 @@ let rec execute plan =
   | Project (plan, _) ->
       let* relation = execute plan in
       Ok (derive relation description modes (project description))
+  | Where (plan, binding) ->
+      let* relation =
+        match plan with
+        | Base relation -> Ok (Protocols.Handle.move relation)
+        | plan -> execute plan
+      in
+      Ok
+        (derive
+           ~decide:(fun tuple -> if agrees binding tuple then contains relation tuple else Ok false)
+           relation description modes (restriction binding) )
 
 class evaluator =
   object (self)

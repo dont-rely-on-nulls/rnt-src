@@ -27,7 +27,11 @@ module Make (S : Abstract.Storage.STORAGE) = struct
       | Ephemeral relation -> E.load ?bind storage relation
 
     (* A program is stored as itself, to run whenever it is read; any
-       other relation is stored as the tuples it holds now. *)
+       other relation is stored as the tuples it holds now. A relation
+       with an address never gets here, since its admission stores it as
+       that address, so the read below drains only a relation not stored
+       yet: a literal, whose tuples are already in memory, or a lazy one,
+       such as a query result, read here for the first time. *)
     let admit name h =
       let open Utilities.Result in
       let address entry = Concepts.Hash.hash_of_blob (encode entry) in
@@ -108,7 +112,9 @@ module Make (S : Abstract.Storage.STORAGE) = struct
     let open Utilities.Result in
     let* listing = Protocols.Handle.require Protocols.Directory.from h in
     let* found = Protocols.Directory.find listing property in
-    let* children = Option.fold ~none:(Ok BatFingerTree.empty) ~some:Protocols.Directory.children found in
+    let* children =
+      Option.fold ~none:(Ok BatFingerTree.empty) ~some:Protocols.Directory.children found
+    in
     BatFingerTree.map
       (fun (name, child) ->
         Prototype.Associative.admission admit name child |> Result.map (fun p -> name, p) )
@@ -117,7 +123,9 @@ module Make (S : Abstract.Storage.STORAGE) = struct
 
   let tree_of tx admissions =
     let open Utilities.Result in
-    BatFingerTree.map (fun (name, store) -> store tx |> Result.map (fun addr -> name, addr)) admissions
+    BatFingerTree.map
+      (fun (name, store) -> store tx |> Result.map (fun addr -> name, addr))
+      admissions
     |> Utilities.FingerTree.sequence
     |>> T.of_finger_tree tx
 
@@ -223,7 +231,8 @@ module Make (S : Abstract.Storage.STORAGE) = struct
       method check =
         let open Utilities.Result in
         let* named = Protocols.Directory.children (relations ?bind storage denial_tree) in
-        let named = BatFingerTree.to_list named in (* FIXME *)
+        let named = BatFingerTree.to_list named in
+        (* FIXME *)
         Utilities.List.concat_mapm (held ?bind) named
 
       method protocols : Protocols.Handle.protocol list =

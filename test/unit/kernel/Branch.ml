@@ -238,13 +238,8 @@ let a_denial_without_end_cannot_be_installed () =
   let root = fresh [] in
   with_toys root;
   let endless = K.EphemeralRelation.of_program title (toy_program "toys:toy" "endless") in
-  match
-    K.Scope.publish root ~branch:"master" ~home:library ~denials:["endless", Some endless] []
-  with
-  | Ok () -> fail "a denial without end was installed"
-  | Error condition ->
-      check bool "the state holding it cannot be judged" true
-        (BatString.starts_with (C.Condition.to_string_hum condition) "unjudgeable-denial")
+  Helpers.refuses "the state holding it cannot be judged" "unjudgeable-denial"
+    (K.Scope.publish root ~branch:"master" ~home:library ~denials:["endless", Some endless] [])
 
 let a_denial_program_runs_once_per_judgement () =
   let root = fresh [] in
@@ -255,6 +250,23 @@ let a_denial_program_runs_once_per_judgement () =
     (Result.is_error
        (K.Scope.publish root ~branch:"master" ~home:library ~denials:["dated", Some dated] []) );
   check int "and its program ran once to judge it" 1 !evaluations
+
+let a_denial_binds_an_attribute () =
+  let root = fresh ["Date"] in
+  let codd =
+    K.EphemeralRelation.of_program title
+      Rnt.Evaluators.FOL.(
+        program
+          (Where (Base (K.Scope.path library "book"), BatMap.String.singleton "title" (s "Codd"))) )
+  in
+  publish root ~denials:["no-codd", Some codd] [];
+  check bool "a book the rule binds is refused" true
+    (Result.is_error
+       (K.Scope.publish root ~branch:"master" ~home:library ["book", Some (books ["Date"; "Codd"])]) );
+  publish root ["book", Some (books ["Date"; "Darwen"])];
+  check (list Helpers.value) "any other book lands"
+    [s "Darwen"; s "Date"]
+    (read root (under master (K.Scope.path library "book")))
 
 let suites () =
   [ ( "kernel/branch",
@@ -271,4 +283,5 @@ let suites () =
         test_case "a-denial-without-end-cannot-be-installed" `Quick
           a_denial_without_end_cannot_be_installed;
         test_case "a-denial-program-runs-once-per-judgement" `Quick
-          a_denial_program_runs_once_per_judgement ] ) ]
+          a_denial_program_runs_once_per_judgement;
+        test_case "a-denial-binds-an-attribute" `Quick a_denial_binds_an_attribute ] ) ]

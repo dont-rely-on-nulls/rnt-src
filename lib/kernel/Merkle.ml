@@ -30,11 +30,25 @@ module type TREE = functor (S : Abstract.Storage.STORAGE) (K : KEY) -> sig
     S.transaction -> K.t -> address -> node -> (node, Concepts.Condition.condition) result
 
   val of_list : S.transaction -> (K.t * address) list -> (node, Concepts.Condition.condition) result
-  val of_finger_tree : S.transaction -> (K.t * address) BatFingerTree.t -> (node, Concepts.Condition.condition) result
+
+  val of_finger_tree :
+    S.transaction -> (K.t * address) BatFingerTree.t -> (node, Concepts.Condition.condition) result
+
   val remove : S.transaction -> K.t -> node -> (node, Concepts.Condition.condition) result
   val lookup : S.transaction -> K.t -> node -> (address option, Concepts.Condition.condition) result
 
+  val foldm_left :
+    ?from:K.t ->
+    ?until:(K.t -> bool) ->
+    S.transaction ->
+    ('c -> K.t -> address -> ('c, Concepts.Condition.condition) result) ->
+    'c ->
+    node ->
+    ('c, Concepts.Condition.condition) result
+
   val fold_left :
+    ?from:K.t ->
+    ?until:(K.t -> bool) ->
     S.transaction ->
     ('c -> K.t -> address -> 'c) ->
     'c ->
@@ -341,19 +355,45 @@ functor
             (fun node (key, value) -> insert tx key value node)
             empty bindings )
 
-    let rec fold_left tx f acc =
+    let drop i ft =
+      if i < BatFingerTree.size ft then snd (BatFingerTree.split_at ft i) else BatFingerTree.empty
+
+    let foldm_left ?from ?(until = fun _ -> false) tx f acc node =
       let open Utilities.Result in
-      function
-      | Leaf {keys; values} ->
-          Utilities.FingerTree.zip keys values
-          |> BatFingerTree.fold_left (fun acc (k, v) -> f acc k v) acc
-          |> Result.ok
-      | Trunk {children; _} ->
-          Utilities.FingerTree.foldm_left
-            (fun acc addr ->
-              let* node = find' tx addr in
-              fold_left tx f acc node )
-            acc children
+      let rec walk from acc = function
+        | Leaf {keys; values} ->
+            let i = Option.fold ~none:0 ~some:(fun key -> fst (lookup1 keys key)) from in
+            Utilities.FingerTree.zip (drop i keys) (drop i values)
+            |> Utilities.FingerTree.foldm_left
+                 (fun step (k, v) ->
+                   match step with
+                   | `Continue acc when until k -> Ok (`Stop acc)
+                   | `Continue acc -> f acc k v |> Result.map (fun acc -> `Continue acc)
+                   | `Stop _ -> Ok step )
+                 (`Continue acc)
+        | Trunk {keys; children} ->
+            let i =
+              Option.fold ~none:0
+                ~some:(fun key ->
+                  let i, found = lookup1 keys key in
+                  if found then i + 1 else i )
+                from
+            in
+            Utilities.FingerTree.foldm_left
+              (fun (from, step) addr ->
+                match step with
+                | `Stop _ -> Ok (from, step)
+                | `Continue acc ->
+                    let* node = find' tx addr in
+                    let* step = walk from acc node in
+                    Ok (None, step) )
+              (from, `Continue acc)
+              (drop i children)
+            |> Result.map snd
+      in
+      walk from acc node |> Result.map (function `Continue acc | `Stop acc -> acc)
+
+    let fold_left ?from ?until tx f = foldm_left ?from ?until tx (fun acc k v -> Ok (f acc k v))
 
     let keys tx node =
       fold_left tx (fun acc k _ -> BatFingerTree.snoc acc k) BatFingerTree.empty node
@@ -430,6 +470,8 @@ module type INTERFACE = functor (S : Abstract.Storage.STORAGE) (K : KEY) (V : VA
   val mem : S.transaction -> K.t -> node -> (bool, Concepts.Condition.condition) result
 
   val fold_left :
+    ?from:K.t ->
+    ?until:(K.t -> bool) ->
     S.transaction ->
     ('c -> K.t -> V.t -> 'c) ->
     'c ->
@@ -489,14 +531,8 @@ functor
 
     let mem tx k node = Tree.lookup tx k node |> Result.map Option.is_some
 
-    let fold_left tx f acc node =
-      Tree.fold_left tx
-        (fun acc k addr ->
-          let* acc = acc in
-          let* v = retrieve tx addr in
-          Ok (f acc k v) )
-        (Ok acc) node
-      |> Result.join
+    let fold_left ?from ?until tx f =
+      Tree.foldm_left ?from ?until tx (fun acc k addr -> retrieve tx addr |> Result.map (f acc k))
 
     let iter tx f node = fold_left tx (fun _ k v -> f k v |> ignore) () node
     let keys = Tree.keys

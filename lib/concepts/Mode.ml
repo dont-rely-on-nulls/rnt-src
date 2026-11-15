@@ -16,3 +16,6 @@ let exhaustible modes bound =
   Option.fold ~none:false ~some:Cardinality.exhaustible (generation modes bound)
 
 let project attributes = List.filter (fun {bound; _} -> BatSet.String.subset bound attributes)
+
+let given attribute =
+  List.map (fun {bound; yields} -> {bound= BatSet.String.remove attribute bound; yields})

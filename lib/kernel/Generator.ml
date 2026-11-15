@@ -53,3 +53,21 @@ class producer_cursor produce finally =
   end
 
 let cursor_of ?finally produce = new producer_cursor produce finally |> Protocols.Handle.make
+
+let filter_map f cursor =
+  cursor_of
+    ~finally:(fun () -> Protocols.Handle.release cursor)
+    (fun ~yield ->
+      let open Utilities.Result in
+      let* scan = Protocols.Cursor.require cursor in
+      let rec pass () =
+        let* next = Protocols.Cursor.next scan in
+        match next with
+        | None -> Ok ()
+        | Some tuple ->
+            Option.iter yield (f tuple);
+            pass ()
+      in
+      pass () )
+
+let filter keep = filter_map (fun tuple -> if keep tuple then Some tuple else None)
