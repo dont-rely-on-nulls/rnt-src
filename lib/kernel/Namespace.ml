@@ -11,7 +11,7 @@ class namespace =
       match
         Utilities.Atomic.mswap entries (fun e ->
             let existing = BatMap.find_opt key e in
-            if existing = reference then begin
+            if Option.equal Protocols.Handle.equal existing reference then begin
               Option.iter Protocols.Handle.release existing;
               match value with
               | Some v -> Ok (BatMap.add key (Protocols.Handle.move v) e)
