@@ -46,11 +46,38 @@ let toposort es =
     |> BatMap.of_enum
   in
   let degree_of v = BatMap.find_opt v in_edges |> Option.fold ~none:0 ~some:BatFingerTree.size in
-  (* let queue = *)
-  (*   BatMap.values in_edges *)
-  (*   |> BatEnum.filter (fun v -> degree_of v) *)
-  (* in *)
-  failwith "TODO"
+  let degrees = BatMap.mapi (fun v _ -> degree_of v) components in
+  let queue =
+    BatMap.enum degrees
+    |> BatEnum.filter_map (fun (v, d) -> if d = 0 then Some v else None)
+    |> BatFingerTree.of_enum
+  in
+  let decrement (queue, degrees) w =
+    let n = BatMap.find w degrees - 1 in
+    (if n = 0 then BatFingerTree.snoc queue w else queue), BatMap.add w n degrees
+  in
+  let step (queue, degrees) =
+    BatFingerTree.front queue
+    |> Option.map (fun (rest, v) ->
+           let state =
+             BatMap.find v components
+             |> entry_dependencies
+             |> BatEnum.filter (fun w -> BatMap.mem w components)
+             |> BatEnum.fold decrement (rest, degrees)
+           in
+           v, state)
+  in
+  let sorted = BatEnum.unfold (queue, degrees) step |> BatFingerTree.of_enum in
+  if BatFingerTree.size sorted = BatMap.cardinal components then
+    sorted
+    |> BatFingerTree.map (fun id -> BatMap.find id components)
+    |> Result.ok
+  else
+    let nodes = sorted |> BatFingerTree.enum |> BatSet.of_enum in
+    BatMap.keys components
+    |> BatEnum.filter (fun id -> not (BatSet.mem id nodes))
+    |> BatList.of_enum
+    |> Result.error
 
 let instantiate : entry BatFingerTree.t -> (entry BatFingerTree.t, Concepts.Condition.condition) result =
   fun es ->
