@@ -197,6 +197,13 @@ nix build                          # build and run the tests
 nix develop --command dune test    # or work inside the dev shell
 #+END_SRC
 
+** With Windows NT
+
+#+BEGIN_SRC pwsh
+$env:FLEXLINKFLAGS = "$env:FLEXLINKFLAGS drive:\path\to\rnt.lib -export rnt_start"
+$env:Path = (Resolve-Path ../librnt/build).Path + ';' + $env:Path
+#+END_SRC
+
 * License
 
 RNT is free software licensed under the GNU Affero General Public License v3.0.
