@@ -88,6 +88,10 @@ let move handle =
   invalidate handle |> ignore;
   make o
 
+let borrow handle =
+  let o = object_of handle in
+  fun () -> if o#reference then Some (make o) else None
+
 let equal h1 h2 = Concepts.Hash.hash_equals (object_of h1)#hash (object_of h2)#hash
 let hash h = (object_of h)#hash
 let protocols h = (object_of h)#protocols

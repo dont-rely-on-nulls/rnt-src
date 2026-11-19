@@ -27,3 +27,6 @@ val require : (t -> 'a interface option) -> t -> ('a interface, Concepts.Conditi
 val with_autorelease : (unit -> 'a) -> 'a
 val autorelease : t -> t
 val keep : t -> t
+(** Only for an owner the object outlives, as it copies a handle on
+    demand, without keeping it alive. *)
+val borrow : t -> unit -> t option
