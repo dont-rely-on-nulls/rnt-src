@@ -44,6 +44,10 @@ module FingerTree : sig
   val group : ('a -> 'a -> int) -> 'a BatFingerTree.t -> 'a BatFingerTree.t BatFingerTree.t
 end
 
+module Map : sig
+  val update : 'a -> ('b option -> 'b option) -> ('a, 'b) BatMap.t -> ('a, 'b) BatMap.t
+end
+
 module Fun : sig
   val ( |.| ) : ('a -> 'b) -> ('c -> 'a) -> 'c -> 'b
 end

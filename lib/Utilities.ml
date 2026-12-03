@@ -146,6 +146,13 @@ module Atomic = struct
     if Atomic.compare_and_set atom v v' then Ok atom else mswap atom f
 end
 
+module Map = struct
+  let update k f m =
+    match f (BatMap.find_opt k m) with
+    | Some v -> BatMap.add k v m
+    | None -> BatMap.remove k m
+end
+
 module Fun = struct
   let ( |.| ) = Fun.compose
 end
