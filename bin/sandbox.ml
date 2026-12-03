@@ -1,20 +1,31 @@
 [@@@warning "-26-27-32-34-37-69"]
 open Rnt
 
-type ('a, 'b) service = { name: string; id: ('a * 'b) Type.Id.t }
+module Error = struct
+  open Concepts.Condition
 
-let service name = { name; id = Type.Id.make () }
+  let cyclical_extensions _ = condition "cyclical-extensions" "The component tree contains cyclical extensions"
+                                empty
+end
 
+
+
+type ('a, 'b) provision = { name: string; id: ('a * 'b) Type.Id.t }
+
+let provision name = { name; id = Type.Id.make () }
+
+(* 'a is a description of a component, 'b is an extension *)
 type ('a, 'b) component =
-  { provides: ('a, 'b) service;
+  { provides: ('a, 'b) provision;
     value: 'a;
     mount: 'a -> 'b -> (('a, 'b) component, Concepts.Condition.condition) result;
     unmount: 'a -> 'b -> (('a, 'b) component, Concepts.Condition.condition) result;
-    requires: ('a, 'b) service BatSet.t;
     extends: 'a extension BatSet.t }
 and 'a extension =
-  Extension: { target: ('c, 'd) service;
+  Extension: { target: ('c, 'd) provision;
                apply: 'a -> ('d, Concepts.Condition.condition) result } -> 'a extension
+
+
 
 type entry = Entry: ('a, 'b) component -> entry
 
@@ -24,7 +35,7 @@ let entry_dependencies (Entry { extends; _ }) =
   BatSet.enum extends
   |> BatEnum.map (fun (Extension { target = { id; _ }; _ }) -> Type.Id.uid id)
 
-let toposort es =
+let toposort : entry BatFingerTree.t -> (entry BatFingerTree.t, int BatFingerTree.t) result = fun es ->
   let components =
     BatFingerTree.enum es
     |> BatEnum.map (fun entry -> (entry_id entry), entry)
@@ -76,13 +87,43 @@ let toposort es =
     let nodes = sorted |> BatFingerTree.enum |> BatSet.of_enum in
     BatMap.keys components
     |> BatEnum.filter (fun id -> not (BatSet.mem id nodes))
-    |> BatList.of_enum
+    |> BatFingerTree.of_enum
     |> Result.error
+
+type ext = Ext: ('a * 'b) Type.Id.t * 'b BatFingerTree.t -> ext
+
+let extensions_for : type a b. (a * b) Type.Id.t -> (int, ext) BatMap.t -> b BatFingerTree.t =
+  fun id pending ->
+  match BatMap.find_opt (Type.Id.uid id) pending with
+  | None -> BatFingerTree.empty
+  | Some (Ext (id', exts)) ->
+     match Type.Id.provably_equal id id' with
+     | Some Type.Equal -> exts
+     | _ -> failwith "Impossible"
+
+let mount_entry pending (Entry ({ provides = { id; _ }; _ } as c)) =
+  let open Utilities.Result in
+  let* c' = BatFingerTree.fold_left
+              (fun acc ext ->
+                let* { mount; value;  _} = acc in
+                mount value ext)
+              (Ok c)
+              (extensions_for id pending)
+  in
+  failwith "mount"
 
 let instantiate : entry BatFingerTree.t -> (entry BatFingerTree.t, Concepts.Condition.condition) result =
   fun es ->
-  let es' = toposort es in
-  failwith "TODO"
+  let open Utilities.Result in
+  let* es' = toposort es |> Result.map_error Error.cyclical_extensions in
+  let* _, es'' = BatFingerTree.fold_left
+    (fun acc entry ->
+      let* pending, entries = acc in
+      let* pending', entry = mount_entry pending entry in
+      Ok (pending', BatFingerTree.snoc entries entry))
+    (Ok (BatMap.empty, BatFingerTree.empty)) es'
+  in
+  Ok es''
 
 (* to instantiate the component tree:
    - sort the list of components such that the dependents come before their dependencies, with the leaves coming first
@@ -92,37 +133,47 @@ let instantiate : entry BatFingerTree.t -> (entry BatFingerTree.t, Concepts.Cond
 
 
 
-open Protocols
+let root = provision "root"
 
-let root = service "root"
-
-type subsystem = { name : string; root : Handle.t }
-
-let subsystem_manager : (Handle.t, subsystem) service = service "subsystem-manager"
-
-type health = Healthy | Unhealthy
-
-type health_check = unit -> health
-
-let health_manager : (unit, health_check) service = service "health-manager"
-
-let sakura : (unit, unit) component =
-  { provides = service "sakura";
+let make_root () =
+  { provides = root;
     value = ();
     mount = (fun _ _ -> failwith "not extensible");
     unmount = (fun _ _ -> failwith "not extensible");
-    requires = BatSet.empty;
-    extends = BatSet.of_list [Extension { target = subsystem_manager;
-                                          apply = (fun h ->
-                                            let root = failwith "nop" in
-                                            Ok { name = "sakura";
-                                                 root = root })};
-                              Extension { target = health_manager;
-                                          apply = (fun _ -> Ok (fun () -> Healthy))}] }
+    extends = BatSet.empty }
+
+(* open Protocols *)
+
+(* let root = service "root" *)
+
+(* type subsystem = { name : string; root : Handle.t } *)
+
+(* let subsystem_manager : (Handle.t, subsystem) service = service "subsystem-manager" *)
+
+(* type health = Healthy | Unhealthy *)
+
+(* type health_check = unit -> health *)
+
+(* let health_manager : (unit, health_check) service = service "health-manager" *)
+
+(* let sakura : (unit, unit) component = *)
+(*   { provides = service "sakura"; *)
+(*     value = (); *)
+(*     mount = (fun _ _ -> failwith "not extensible"); *)
+(*     unmount = (fun _ _ -> failwith "not extensible"); *)
+(*     extends = BatSet.of_list [Extension { target = subsystem_manager; *)
+(*                                           apply = (fun h -> *)
+(*                                             let root = failwith "nop" in *)
+(*                                             Ok { name = "sakura"; *)
+(*                                                  root = root })}; *)
+(*                               Extension { target = health_manager; *)
+(*                                           apply = (fun _ -> Ok (fun () -> Healthy))}] } *)
 
 
 
 (* type ('a, 'b) service = Root *)
 (* let root : (unit, unit) service = Root *)
 
-let () = print_endline "hello."
+let () =
+  let system = BatFingerTree.of_list [Entry (make_root ())] in
+  instantiate system |> ignore
