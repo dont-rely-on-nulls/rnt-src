@@ -97,26 +97,44 @@ let extensions_for : type a b. (a * b) Type.Id.t -> (int, ext) BatMap.t -> b Bat
   match BatMap.find_opt (Type.Id.uid id) pending with
   | None -> BatFingerTree.empty
   | Some (Ext (id', exts)) ->
-     match Type.Id.provably_equal id id' with
-     | Some Type.Equal -> exts
-     | _ -> failwith "Impossible"
+     let Type.Equal = Type.Id.provably_equal id id' |> Option.get in
+     exts
 
-let mount_entry pending (Entry ({ provides = { id; _ }; _ } as c)) =
+let with_extensions_from : ('a, 'b) component -> (int, ext) BatMap.t -> ((int, ext) BatMap.t, Concepts.Condition.condition) result =
+  fun { extends; value; _ } pending ->
   let open Utilities.Result in
-  let* c' = BatFingerTree.fold_left
-              (fun acc ext ->
-                let* { mount; value;  _} = acc in
-                mount value ext)
-              (Ok c)
-              (extensions_for id pending)
+  BatSet.fold
+    (fun (Extension { target = { id; _ }; apply }) pending ->
+      let* pending = pending in
+      let* e = apply value in
+      pending
+      |> Utilities.Map.update (Type.Id.uid id)
+        (fun ext ->
+          let (Ext (id', es)) = Option.value ~default:(Ext (id, BatFingerTree.empty)) ext in
+          let Type.Equal = Type.Id.provably_equal id id' |> Option.get in
+          Some (Ext (id', BatFingerTree.snoc es e)))
+      |> Result.ok)
+    extends (Ok pending)
+
+let mount_entry : (int, ext) BatMap.t -> entry -> ((int, ext) BatMap.t * entry, Concepts.Condition.condition) result =
+  fun pending (Entry ({ provides = { id; _ }; _ } as c)) ->
+  let open Utilities.Result in
+  let* { extends; _ } as c' =
+    BatFingerTree.fold_left
+      (fun acc ext ->
+        let* { mount; value;  _} = acc in
+        mount value ext)
+      (Ok c)
+      (extensions_for id pending)
   in
-  failwith "mount"
+  let* pending' = with_extensions_from c' pending in
+  Ok (pending', Entry c')
 
 let instantiate : entry BatFingerTree.t -> (entry BatFingerTree.t, Concepts.Condition.condition) result =
   fun es ->
   let open Utilities.Result in
   let* es' = toposort es |> Result.map_error Error.cyclical_extensions in
-  let* _, es'' = BatFingerTree.fold_left
+  let* _, es'' = BatFingerTree.fold_left (* TODO: check if the extension set is empty *)
     (fun acc entry ->
       let* pending, entries = acc in
       let* pending', entry = mount_entry pending entry in
@@ -176,4 +194,5 @@ let make_root () =
 
 let () =
   let system = BatFingerTree.of_list [Entry (make_root ())] in
-  instantiate system |> ignore
+  instantiate system |> ignore;
+  print_endline "hello."
