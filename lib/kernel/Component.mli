@@ -1,0 +1,23 @@
+type ('a, 'b) provision
+
+val provides : string -> ('a, 'b) provision
+
+type 'a extension
+
+val extends : ('c, 'd) provision -> ('a -> ('d, Concepts.Condition.condition) result) -> 'a extension
+
+type ('a, 'b) component
+
+val component :
+  provides:('a, 'b) provision ->
+  extends: 'a extension BatSet.t ->
+  ?mount:('a -> 'b -> (('a, 'b) component, Concepts.Condition.condition) result) ->
+  ?unmount:('a -> 'b -> (('a, 'b) component, Concepts.Condition.condition) result) ->
+  'a ->
+  ('a, 'b) component
+
+type entry
+
+val entry : ('a, 'b) component -> entry
+
+val instantiate : entry BatFingerTree.t -> (entry BatFingerTree.t, Concepts.Condition.condition) result
