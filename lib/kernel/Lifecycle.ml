@@ -28,7 +28,14 @@ class virtual counted =
   object (self)
     val references = Atomic.make 1
     method virtual destroy : unit
-    method reference = Atomic.incr references; true
+
+    method reference =
+      let rec take () =
+        let held = Atomic.get references in
+        held > 0 && (Atomic.compare_and_set references held (held + 1) || take ())
+      in
+      take ()
+
     method release = if Atomic.fetch_and_add references (-1) = 1 then self#destroy
     method is_managed = true
   end

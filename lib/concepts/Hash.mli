@@ -22,6 +22,8 @@ val of_raw_string : string -> hash
 (** given a hash, return a representation of it as a string suitable for being displayed to humans *)
 val to_hum_string : hash -> string
 
+val of_hum_string : string -> hash option
+
 (** compare two hashes lexicographically *)
 val compare : hash -> hash -> Utilities.Ordering.t
 

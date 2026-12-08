@@ -19,6 +19,9 @@ let condition name message ?parent props =
       |> props }
 
 let complement props ({properties; _} as condition) = {condition with properties= props properties}
+let name {name; _} = name
+let message {message; _} = message
+let properties {properties; _} = BatMap.bindings properties
 
 let to_string_hum {name; message; properties; backtrace} =
   let properties' =

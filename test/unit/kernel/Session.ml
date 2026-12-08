@@ -64,4 +64,77 @@ end
 
 module LMDB = Make (Rnt.Backend.Storage.LMDB) (Helpers.Storage.LMDB_Configurator)
 
-let suites () = [LMDB.suite]
+module Ephemeral = struct
+  open Alcotest
+
+  let tracked () =
+    let destroyed = ref false in
+    let handle =
+      Protocols.Handle.make
+        object
+          inherit Rnt.Kernel.Lifecycle.counted
+          inherit Rnt.Kernel.Identity.of_id
+          method to_string = "tracked"
+          method protocols : Protocols.Handle.protocol list = []
+          method destroy = destroyed := true
+        end
+    in
+    handle, destroyed
+
+  let session () =
+    let session = Rnt.Kernel.Session.ephemeral () in
+    match Protocols.Session.from session with
+    | Some interface -> session, interface
+    | None -> fail "an ephemeral session speaks the session protocol"
+
+  let pins () =
+    let session, interface = session () in
+    let unpinned = Protocols.Session.state interface in
+    let snapshot = Concepts.Hash.hash_of_int 1 in
+    Protocols.Session.pin interface {Protocols.Session.snapshot};
+    let pinned = Protocols.Session.state interface in
+    Protocols.Handle.release session;
+    check bool "nothing is pinned at first" true (Option.is_none unpinned);
+    check bool "the pinned snapshot is the state" true
+      (Option.fold ~none:false
+         ~some:(fun {Protocols.Session.snapshot= s} -> Concepts.Hash.hash_equals s snapshot)
+         pinned )
+
+  let places () =
+    let session, interface = session () in
+    let first, first_destroyed = tracked () and second, second_destroyed = tracked () in
+    Protocols.Session.place interface "space" (Some first);
+    Protocols.Session.place interface "space" (Some second);
+    let replaced = !first_destroyed and kept = not !second_destroyed in
+    Protocols.Handle.release session;
+    check bool "placing over a space releases it" true replaced;
+    check bool "the placed space is kept" true kept;
+    check bool "releasing the session releases its spaces" true !second_destroyed
+
+  let borrows () =
+    let space, _ = tracked () in
+    let borrow = Protocols.Handle.borrow space in
+    let alive = borrow () in
+    Option.iter Protocols.Handle.release alive;
+    Protocols.Handle.release space;
+    check bool "a live object lends a handle" true (Option.is_some alive);
+    check bool "a released object lends nothing" true (Option.is_none (borrow ()))
+
+  let within () =
+    let session, _ = session () in
+    let outside = Rnt.Kernel.Session.current () in
+    let inside = Rnt.Kernel.Session.within session Rnt.Kernel.Session.current in
+    let same = Option.fold ~none:false ~some:(fun h -> Protocols.Handle.equal h session) inside in
+    Protocols.Handle.release session;
+    check bool "no session outside" true (Option.is_none outside);
+    check bool "the session inside" true same
+
+  let suite =
+    ( "kernel/ephemeral-session",
+      [ test_case "pins" `Quick pins;
+        test_case "places-and-releases-spaces" `Quick places;
+        test_case "borrows-only-while-alive" `Quick borrows;
+        test_case "within-names-the-session" `Quick within ] )
+end
+
+let suites () = [LMDB.suite; Ephemeral.suite]

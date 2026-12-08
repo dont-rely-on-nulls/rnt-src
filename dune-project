@@ -22,6 +22,11 @@
   (ocaml
    (>= 4.14))
   batteries
+  ctypes
+  ctypes-foreign
+  sexplib
   digestif
   (alcotest :with-test)
+  (qcheck-core :with-test)
+  (qcheck-alcotest :with-test)
   (ocaml-lsp-server :with-dev-setup)))

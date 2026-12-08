@@ -17,6 +17,7 @@ let blob_of_hash h = bytes_of_hash h |> Blob.blob_of_bytes
 let to_raw_string hash = Digestif.SHA256.to_raw_string hash
 let of_raw_string str = Digestif.SHA256.of_raw_string str
 let to_hum_string hash = Digestif.SHA256.to_hex hash
+let of_hum_string = Digestif.SHA256.consistent_of_hex_opt
 let hash_equals = Digestif.SHA256.equal
 
 let power_of_two p =

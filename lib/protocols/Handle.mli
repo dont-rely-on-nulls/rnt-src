@@ -27,3 +27,4 @@ val require : (t -> 'a interface option) -> t -> ('a interface, Concepts.Conditi
 val with_autorelease : (unit -> 'a) -> 'a
 val autorelease : t -> t
 val keep : t -> t
+val borrow : t -> unit -> t option

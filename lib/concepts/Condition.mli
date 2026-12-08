@@ -13,5 +13,9 @@ val condition : string -> string -> ?parent:condition -> ps -> condition
 (** complement a condition with an extra set of properties *)
 val complement : ps -> condition -> condition
 
+val name : condition -> string
+val message : condition -> string
+val properties : condition -> (string * Value.value) list
+
 (** print a condition to a human-readable string *)
 val to_string_hum : condition -> string
