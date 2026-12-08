@@ -7,6 +7,9 @@ module Error = struct
   let duplicate_provision name = condition "duplicate-provision" "Attempt to instantiate two components providing the same provision"
                                    ("provides" |=| Concepts.Value.String name)
 
+  let missing_provision name = condition "missing-provision" "Attempt to extend a provision no component provides"
+                                 ("extends" |=| Concepts.Value.String name)
+
   let not_extensible name = condition "not-extensible" "Attempt to extend a non-extensible component"
                               ("provides" |=| Concepts.Value.String name)
 end
@@ -94,16 +97,27 @@ let mount_entry : (int, ext) BatMap.t -> entry -> ((int, ext) BatMap.t * entry, 
   let* pending' = with_extensions_from c' pending in
   Ok (pending', Entry c')
 
+let check_targets es =
+  let provided = BatFingerTree.fold_left (fun s (Entry { provides = { id; _ }; _ }) -> BatSet.add (Type.Id.uid id) s) BatSet.empty es in
+  Utilities.FingerTree.foldm_left
+    (fun () (Entry { extends; _ }) ->
+      Utilities.FingerTree.foldm_left
+        (fun () (Extension { target = { id; name }; _ }) ->
+          if BatSet.mem (Type.Id.uid id) provided then Ok () else Error (Error.missing_provision name))
+        () extends)
+    () es
+
 let instantiate : entry BatFingerTree.t -> (entry BatFingerTree.t, Concepts.Condition.condition) result =
   fun es ->
   let open Utilities.Result in
+  let* () = check_targets es in
   let* es' =
     Graph.sort es
     |> Result.map_error (function
          | Graph.Cycle ks -> Error.cyclical_extensions ks
          | Graph.Duplicate (Entry { provides = { name; _ }; _ }) -> Error.duplicate_provision name)
   in
-  let* _, es'' = BatFingerTree.fold_left (* TODO: check if the extension set is empty *)
+  let* _, es'' = BatFingerTree.fold_left
     (fun acc entry ->
       let* pending, entries = acc in
       let* pending', entry = mount_entry pending entry in
