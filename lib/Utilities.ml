@@ -133,8 +133,15 @@ module Toposort (G : GRAPH) = struct
     let compare = G.compare
   end)
 
+  type error = Cycle of G.key BatFingerTree.t | Duplicate of G.node
+
   let sort nodes =
-    let graph = BatFingerTree.fold_left (fun graph n -> Map.add (G.key n) n graph) Map.empty nodes in
+    let open Result in
+    let* graph =
+      FingerTree.foldm_left
+        (fun graph n -> if Map.mem (G.key n) graph then Error (Duplicate n) else Ok (Map.add (G.key n) n graph))
+        Map.empty nodes
+    in
     let dependencies n = Stdlib.List.filter (fun k -> Map.mem k graph) (G.dependencies n) in
     let degrees =
       Map.fold
@@ -154,7 +161,7 @@ module Toposort (G : GRAPH) = struct
           let ready, degrees = Stdlib.List.fold_left release (rest, degrees) (dependencies n) in
           visit ready degrees (BatFingerTree.snoc sorted n)
       | None when BatFingerTree.size sorted = Map.cardinal graph -> Ok sorted
-      | None -> Error (pending (fun n -> n > 0) degrees BatFingerTree.empty)
+      | None -> Error (Cycle (pending (fun n -> n > 0) degrees BatFingerTree.empty))
     in
     visit (pending (fun n -> n = 0) degrees BatFingerTree.empty) degrees BatFingerTree.empty
 end

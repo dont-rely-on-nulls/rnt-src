@@ -4,6 +4,9 @@ module Error = struct
   let cyclical_extensions _ = condition "cyclical-extensions" "The component tree contains cyclical extensions"
                                 empty
 
+  let duplicate_provision name = condition "duplicate-provision" "Attempt to instantiate two components providing the same provision"
+                                   ("provides" |=| Concepts.Value.String name)
+
   let not_extensible name = condition "not-extensible" "Attempt to extend a non-extensible component"
                               ("provides" |=| Concepts.Value.String name)
 end
@@ -94,7 +97,12 @@ let mount_entry : (int, ext) BatMap.t -> entry -> ((int, ext) BatMap.t * entry, 
 let instantiate : entry BatFingerTree.t -> (entry BatFingerTree.t, Concepts.Condition.condition) result =
   fun es ->
   let open Utilities.Result in
-  let* es' = Graph.sort es |> Result.map_error Error.cyclical_extensions in
+  let* es' =
+    Graph.sort es
+    |> Result.map_error (function
+         | Graph.Cycle ks -> Error.cyclical_extensions ks
+         | Graph.Duplicate (Entry { provides = { name; _ }; _ }) -> Error.duplicate_provision name)
+  in
   let* _, es'' = BatFingerTree.fold_left (* TODO: check if the extension set is empty *)
     (fun acc entry ->
       let* pending, entries = acc in
