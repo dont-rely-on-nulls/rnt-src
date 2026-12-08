@@ -1,6 +1,0 @@
-(executable
- (name sandbox)
- (public_name sandbox)
- (modules sandbox)
- (libraries rnt)
- (modes exe))
