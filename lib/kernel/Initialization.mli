@@ -1,3 +1,6 @@
+val bind :
+  Protocols.Handle.t -> string * Protocols.Handle.t -> (unit, Concepts.Condition.condition) result
+
 (** a subsystem's root, \[name], holding \[name]\evaluator for the
     evaluators it registers. Mounting it again keeps the one there. *)
 val mount : Protocols.Handle.t -> string -> (unit, Concepts.Condition.condition) result

@@ -10,12 +10,8 @@ let make_root () =
       ~provides:root
       ~extends:BatFingerTree.empty
       ~mount h
-  and mount self (name, handle) =
-    let open Protocols in
-    let open Utilities.Result in
-    let* reg = Handle.require Registry.from self in
-    let* () = Registry.update reg name None (Some handle) |> Result.map ignore in
-    Ok (from self)
+  and mount self extension =
+    Initialization.bind self extension |> Result.map (fun () -> from self)
   in
   from (Namespace.make ())
 
