@@ -1,5 +1,7 @@
 open Component
 
+let not_shareable () = Concepts.Condition.(condition "not-shareable" "A handle refused another reference" empty)
+
 type root_extension = string * Protocols.Handle.t
 
 let root : (Protocols.Handle.t, root_extension) provision = provides "root"
@@ -20,7 +22,10 @@ let system : (Protocols.Handle.t, unit) provision = provides "system"
 let make_system () =
   component
     ~provides:system
-    ~extends:(BatFingerTree.singleton (extends root (fun h -> (Ok ("system", h)))))
+    ~extends:(BatFingerTree.singleton (extends root (fun h ->
+         match Protocols.Handle.copy h with
+         | Some h -> Ok ("system", h)
+         | None -> Error (not_shareable ()))))
     (Namespace.make ())
 
 let components () =
