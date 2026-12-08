@@ -13,6 +13,7 @@ val component :
   extends: 'a extension BatFingerTree.t ->
   ?mount:('a -> 'b -> (('a, 'b) component, Concepts.Condition.condition) result) ->
   ?unmount:('a -> 'b -> (('a, 'b) component, Concepts.Condition.condition) result) ->
+  ?release:('a -> unit) ->
   'a ->
   ('a, 'b) component
 

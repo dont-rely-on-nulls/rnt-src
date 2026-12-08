@@ -11,7 +11,9 @@ let make_root () =
     component
       ~provides:root
       ~extends:BatFingerTree.empty
-      ~mount h
+      ~mount
+      ~release:Protocols.Handle.release
+      h
   and mount self extension =
     Initialization.bind self extension |> Result.map (fun () -> from self)
   in
@@ -26,6 +28,7 @@ let make_system () =
          match Protocols.Handle.copy h with
          | Some h -> Ok ("system", h)
          | None -> Error (not_shareable ()))))
+    ~release:Protocols.Handle.release
     (Namespace.make ())
 
 let components () =

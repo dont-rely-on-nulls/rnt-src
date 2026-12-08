@@ -23,6 +23,7 @@ type ('a, 'b) component =
   { provides: ('a, 'b) provision;
     extends: 'a extension BatFingerTree.t;
     value: 'a;
+    release: 'a -> unit;
     mount: 'a -> 'b -> (('a, 'b) component, Concepts.Condition.condition) result;
     unmount: 'a -> 'b -> (('a, 'b) component, Concepts.Condition.condition) result
                          (* this will be used once we have mechanisms to mutate the component tree *)
@@ -33,12 +34,13 @@ and 'a extension =
 
 let extends target apply = Extension ({ target; apply })
 
-let component ~provides ~extends ?mount ?unmount value =
+let component ~provides ~extends ?mount ?unmount ?(release = ignore) value =
   let non_extensible _ _ = Error (Error.not_extensible provides.name) in
   { provides;
     extends;
     mount = Option.value ~default:non_extensible mount;
     unmount = Option.value ~default:non_extensible unmount;
+    release;
     value }
 
 type entry = Entry: ('a, 'b) component -> entry
@@ -107,8 +109,7 @@ let check_targets es =
         () extends)
     () es
 
-let instantiate : entry BatFingerTree.t -> (entry BatFingerTree.t, Concepts.Condition.condition) result =
-  fun es ->
+let mount_all es =
   let open Utilities.Result in
   let* () = check_targets es in
   let* es' =
@@ -125,3 +126,9 @@ let instantiate : entry BatFingerTree.t -> (entry BatFingerTree.t, Concepts.Cond
     (Ok (BatMap.empty, BatFingerTree.empty)) es'
   in
   Ok es''
+
+let instantiate : entry BatFingerTree.t -> (entry BatFingerTree.t, Concepts.Condition.condition) result =
+  fun es ->
+  let result = mount_all es in
+  if Result.is_error result then BatFingerTree.iter (fun (Entry { release; value; _ }) -> release value) es;
+  result
