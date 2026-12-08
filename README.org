@@ -197,6 +197,26 @@ nix build                          # build and run the tests
 nix develop --command dune test    # or work inside the dev shell
 #+END_SRC
 
+** Native subsystems
+
+RNT runs a subsystem written against librnt in its own process, and we
+may use it to invoke programs from the outside. The kernel loads
+librnt at runtime: =RNT_LIBRNT= names the library, and otherwise
+=librnt.so=, =librnt.dylib= or =rnt.dll= is looked up on the loader's
+path. The subsystem has to greet under the name it is mounted at,
+=\<name>=, and the languages it offers should show up at
+=\<name>\evaluator\<language>=.
+
+#+BEGIN_SRC sh
+RNT_LIBRNT=../librnt/build/librnt.so \
+  dune exec ./tools/native/main.exe -- <name> <program> [arguments]
+#+END_SRC
+
+#+BEGIN_SRC pwsh
+$env:RNT_LIBRNT = (Resolve-Path ../librnt/build/rnt.dll).Path
+dune exec ./tools/native/main.exe -- <name> <program> [arguments]
+#+END_SRC
+
 * License
 
 RNT is free software licensed under the GNU Affero General Public License v3.0.

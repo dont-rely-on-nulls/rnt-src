@@ -1,0 +1,6 @@
+{
+  "dependencies": [
+    "lmdb"
+  ],
+  "builtin-baseline": "8f363bdc11359ede4bc51e5eb32a2617538049c8"
+}
