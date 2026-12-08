@@ -95,42 +95,6 @@ module FingerTree = struct
 
   let concat xss = BatFingerTree.fold_left BatFingerTree.append BatFingerTree.empty xss
   let concat_mapm f xs = BatFingerTree.map f xs |> sequence |> Stdlib.Result.map concat
-
-  let rec sort (cmp : 'a -> 'a -> int) (input : 'a BatFingerTree.t) =
-    let open BatFingerTree in
-    let merge cmp l1 l2 =
-      let rec go acc l1 l2 =
-        match (front l1, front l2) with
-        | None, _ -> append acc l2
-        | _, None -> append acc l1
-        | Some (t1, h1), Some (t2, h2) ->
-           if cmp h1 h2 <= 0 then go (snoc acc h1) t1 l2
-           else go (snoc acc h1) l1 t2
-      in
-      go empty l1 l2
-    in
-    match size input with
-    | 0 | 1 -> input
-    | n ->
-       let left, right = split_at input (n / 2) in
-       merge cmp (sort cmp left) (sort cmp right)
-
-  let group (cmp : 'a -> 'a -> int) (ft : 'a BatFingerTree.t) : 'a BatFingerTree.t BatFingerTree.t =
-    let open BatFingerTree in
-    let sorted = sort cmp ft in
-    let fold first rest =
-      fold_left
-        (fun (acc, agr, last) elem ->
-          if cmp last elem = 0 then (acc, snoc agr elem, elem)
-          else (snoc acc agr, singleton elem, elem))
-        (empty, singleton first, first)
-        rest
-    in
-    match front sorted with
-    | None -> empty
-    | Some (tl, hd) ->
-       let groups, lastgr, _ = fold hd tl in
-       snoc groups lastgr
 end
 
 module Atomic = struct
@@ -151,6 +115,48 @@ module Map = struct
     match f (BatMap.find_opt k m) with
     | Some v -> BatMap.add k v m
     | None -> BatMap.remove k m
+end
+
+module type GRAPH = sig
+  type node
+  type key
+
+  val compare : key -> key -> int
+  val key : node -> key
+  val dependencies : node -> key list
+end
+
+module Toposort (G : GRAPH) = struct
+  module Map = BatMap.Make (struct
+    type t = G.key
+
+    let compare = G.compare
+  end)
+
+  let sort nodes =
+    let graph = BatFingerTree.fold_left (fun graph n -> Map.add (G.key n) n graph) Map.empty nodes in
+    let dependencies n = Stdlib.List.filter (fun k -> Map.mem k graph) (G.dependencies n) in
+    let degrees =
+      Map.fold
+        (fun _ n degrees -> Stdlib.List.fold_left (fun d k -> Map.modify k succ d) degrees (dependencies n))
+        graph
+        (Map.map (fun _ -> 0) graph)
+    in
+    let pending d = Map.fold (fun k n ks -> if d n then BatFingerTree.snoc ks k else ks) in
+    let release (ready, degrees) k =
+      let n = Map.find k degrees - 1 in
+      ((if n = 0 then BatFingerTree.snoc ready k else ready), Map.add k n degrees)
+    in
+    let rec visit ready degrees sorted =
+      match BatFingerTree.front ready with
+      | Some (rest, k) ->
+          let n = Map.find k graph in
+          let ready, degrees = Stdlib.List.fold_left release (rest, degrees) (dependencies n) in
+          visit ready degrees (BatFingerTree.snoc sorted n)
+      | None when BatFingerTree.size sorted = Map.cardinal graph -> Ok sorted
+      | None -> Error (pending (fun n -> n > 0) degrees BatFingerTree.empty)
+    in
+    visit (pending (fun n -> n = 0) degrees BatFingerTree.empty) degrees BatFingerTree.empty
 end
 
 module Fun = struct

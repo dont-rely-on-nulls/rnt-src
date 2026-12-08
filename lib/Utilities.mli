@@ -40,12 +40,23 @@ module FingerTree : sig
 
   val concat_mapm :
     ('a -> ('b BatFingerTree.t, 'e) result) -> 'a BatFingerTree.t -> ('b BatFingerTree.t, 'e) result
-  val sort : ('a -> 'a -> int) -> 'a BatFingerTree.t -> 'a BatFingerTree.t
-  val group : ('a -> 'a -> int) -> 'a BatFingerTree.t -> 'a BatFingerTree.t BatFingerTree.t
 end
 
 module Map : sig
   val update : 'a -> ('b option -> 'b option) -> ('a, 'b) BatMap.t -> ('a, 'b) BatMap.t
+end
+
+module type GRAPH = sig
+  type node
+  type key
+
+  val compare : key -> key -> int
+  val key : node -> key
+  val dependencies : node -> key list
+end
+
+module Toposort (G : GRAPH) : sig
+  val sort : G.node BatFingerTree.t -> (G.node BatFingerTree.t, G.key BatFingerTree.t) result
 end
 
 module Fun : sig
