@@ -15,7 +15,7 @@ let provides name = { name; id = Type.Id.make () }
 (* 'a is a description of a component, 'b is an extension *)
 type ('a, 'b) component =
   { provides: ('a, 'b) provision;
-    extends: 'a extension BatSet.t;
+    extends: 'a extension BatFingerTree.t;
     value: 'a;
     mount: 'a -> 'b -> (('a, 'b) component, Concepts.Condition.condition) result;
     unmount: 'a -> 'b -> (('a, 'b) component, Concepts.Condition.condition) result
@@ -47,7 +47,7 @@ module Graph = Utilities.Toposort (struct
   let key (Entry { provides = { id; _ }; _ }) = Type.Id.uid id
 
   let dependencies (Entry { extends; _ }) =
-    BatSet.to_list extends
+    BatFingerTree.to_list extends
     |> List.map (fun (Extension { target = { id; _ }; _ }) -> Type.Id.uid id)
 end)
 
@@ -64,8 +64,8 @@ let extensions_for : type a b. (a * b) Type.Id.t -> (int, ext) BatMap.t -> b Bat
 let with_extensions_from : ('a, 'b) component -> (int, ext) BatMap.t -> ((int, ext) BatMap.t, Concepts.Condition.condition) result =
   fun { extends; value; _ } pending ->
   let open Utilities.Result in
-  BatSet.fold
-    (fun (Extension { target = { id; _ }; apply }) pending ->
+  BatFingerTree.fold_left
+    (fun pending (Extension { target = { id; _ }; apply }) ->
       let* pending = pending in
       let* e = apply value in
       pending
@@ -75,7 +75,7 @@ let with_extensions_from : ('a, 'b) component -> (int, ext) BatMap.t -> ((int, e
           let Type.Equal = Type.Id.provably_equal id id' |> Option.get in
           Some (Ext (id', BatFingerTree.snoc es e)))
       |> Result.ok)
-    extends (Ok pending)
+    (Ok pending) extends
 
 let mount_entry : (int, ext) BatMap.t -> entry -> ((int, ext) BatMap.t * entry, Concepts.Condition.condition) result =
   fun pending (Entry ({ provides = { id; _ }; _ } as c)) ->

@@ -8,7 +8,7 @@ let make_root () =
   let rec from h =
     component
       ~provides:root
-      ~extends:BatSet.empty
+      ~extends:BatFingerTree.empty
       ~mount h
   and mount self (name, handle) =
     let open Protocols in
@@ -24,7 +24,7 @@ let system : (Protocols.Handle.t, unit) provision = provides "system"
 let make_system () =
   component
     ~provides:system
-    ~extends:(BatSet.of_list [ extends root (fun h -> (Ok ("system", h))) ])
+    ~extends:(BatFingerTree.singleton (extends root (fun h -> (Ok ("system", h)))))
     (Namespace.make ())
 
 let components () =

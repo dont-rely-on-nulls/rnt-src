@@ -10,7 +10,7 @@ type ('a, 'b) component
 
 val component :
   provides:('a, 'b) provision ->
-  extends: 'a extension BatSet.t ->
+  extends: 'a extension BatFingerTree.t ->
   ?mount:('a -> 'b -> (('a, 'b) component, Concepts.Condition.condition) result) ->
   ?unmount:('a -> 'b -> (('a, 'b) component, Concepts.Condition.condition) result) ->
   'a ->
