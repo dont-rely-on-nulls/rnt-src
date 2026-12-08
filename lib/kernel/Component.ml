@@ -1,8 +1,8 @@
 module Error = struct
   open Concepts.Condition
 
-  let cyclical_extensions _ = condition "cyclical-extensions" "The component tree contains cyclical extensions"
-                                empty
+  let cyclical_extensions names = condition "cyclical-extensions" "The component tree contains cyclical extensions"
+                                    ("components" |=| Concepts.Value.String (String.concat ", " names))
 
   let duplicate_provision name = condition "duplicate-provision" "Attempt to instantiate two components providing the same provision"
                                    ("provides" |=| Concepts.Value.String name)
@@ -115,7 +115,7 @@ let mount_all es =
   let* es' =
     Graph.sort es
     |> Result.map_error (function
-         | Graph.Cycle ks -> Error.cyclical_extensions ks
+         | Graph.Cycle es -> Error.cyclical_extensions (BatFingerTree.to_list es |> List.map (fun (Entry { provides = { name; _ }; _ }) -> name))
          | Graph.Duplicate (Entry { provides = { name; _ }; _ }) -> Error.duplicate_provision name)
   in
   let* _, es'' = BatFingerTree.fold_left
