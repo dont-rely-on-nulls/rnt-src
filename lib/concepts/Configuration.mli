@@ -15,6 +15,8 @@ val as_dictionary : string -> term -> (dictionary, Condition.condition) result
 val as_int : term -> (int, Condition.condition) result
 val as_string : term -> (string, Condition.condition) result
 
+val keys : dictionary -> string BatFingerTree.t
+
 module type CONFIGURABLE = sig
   type configuration
 
