@@ -21,13 +21,18 @@ module Listener : sig
 end = struct
   open Component
 
-  type t = unit
   type extension = Transport: ((module Abstract.Transport.TRANSPORT with type configuration = 't) * 't) -> extension
+  type t = extension BatFingerTree.t
   let provision = provides "listener"
 
   let transport m = Transport m
 
-  let make = failwith "TODO"
+  let rec listener transports =
+    component ~provides:provision ~extends:BatFingerTree.empty
+      ~mount:(fun ts t -> Ok (listener (BatFingerTree.snoc ts t)))
+      transports
+
+  let make _ = Ok (listener BatFingerTree.empty)
 end
 
 module TCP : COMPONENT_BUILDER = struct
