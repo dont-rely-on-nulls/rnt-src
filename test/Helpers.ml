@@ -56,6 +56,12 @@ module Storage = struct
     module SI = Kernel.Storage.Make (S)
     module SR = Kernel.SubstantialRelation.Make (S)
 
+    let connect term =
+      let open Utilities.Result in
+      let open Concepts.Configuration in
+      let* tag = tag_of term in
+      as_dictionary tag term |>> S.parse |>> S.connect
+
     let store_schema tx attributes =
       Concepts.Encoding.Bencode.(Dict (List.map (fun a -> a, String "string") attributes) |> to_blob)
       |> SI.store_blob tx
@@ -75,7 +81,7 @@ module Storage = struct
       with_temporary_directory dir begin fun dir ->
           begin
             let open Utilities.Result in
-            let* conn = S.connect (C.configure dir) in
+            let* conn = connect (C.configure dir) in
             Ok (Fun.protect ~finally:(fun () -> S.disconnect conn) (fun () -> f conn))
           end
           |> condition_as_failure

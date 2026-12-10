@@ -141,13 +141,13 @@ end
 type connection = {env: C.mdb_env_ptr; dbi: C.mdb_dbi}
 type transaction = {tx: C.mdb_txn_ptr; dbi: C.mdb_dbi; mutable active: bool}
 type address = Label of string | Hash of Concepts.Hash.hash
+type configuration = string * int
 
-let parse (c : Concepts.Configuration.term) =
+let parse d =
   let open Concepts.Configuration in
   let open Utilities.Result in
-  let* config = as_dictionary "lmdb" c in
-  let* path = value_for "path" config |>> required |>> as_string in
-  let* mode = value_for "mode" config |>> required |>> as_int in
+  let* path = value_for "path" d |>> required |>> as_string in
+  let* mode = value_for "mode" d |>> either as_int 0o600 in
   Ok (path, mode)
 
 (* directories are traversable wherever they are readable *)
@@ -163,9 +163,8 @@ let rec ensure_directory path mode =
     | exception Sys_error _ when Sys.file_exists path -> Ok ()
     | exception Sys_error message -> Error (Error.uncreatable_directory path message)
 
-let connect (c : Concepts.Configuration.term) =
+let connect (path, mode) =
   let open Utilities.Result in
-  let* path, mode = parse c in
   let* () = ensure_directory path (directory_mode mode) in
   begin
     let* env = C.mdb_env_create' () in

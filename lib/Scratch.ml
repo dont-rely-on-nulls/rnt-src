@@ -15,7 +15,9 @@ let root ?(evaluators = ["fol", Evaluators.FOL.make ()]) () =
     Sexplib.Sexp.(
       List [Atom "lmdb"; List [Atom "path"; Atom directory]; List [Atom "mode"; Atom "420"]] )
     |> Concepts.Configuration.term_of_sexp
-    |> LMDB.connect
+    |> Concepts.Configuration.as_dictionary "lmdb"
+    |>> LMDB.parse
+    |>> LMDB.connect
   in
   at_exit (fun () ->
       LMDB.disconnect connection;
