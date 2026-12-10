@@ -52,12 +52,13 @@ let either f default = function
   | None -> Ok default
   | Some t -> f t
 
+let as_forms tag t =
+  let open Utilities.Result in
+  let* tag' = tag_of t in
+  if tag' = tag then body_of t else Error (Error.mismatched_tag tag tag')
+
 let as_dictionary tag t : (dictionary, Condition.condition) result =
   let open Utilities.Result in
-  let strip_tag (tag : string) (t : term) =
-    let* tag' = tag_of t in
-    if tag' = tag then body_of t else Error (Error.mismatched_tag tag tag')
-  in
   let as_dictionary' pairs =
     List.fold_right
       (fun term dict ->
@@ -67,7 +68,7 @@ let as_dictionary tag t : (dictionary, Condition.condition) result =
         | p -> Error (Error.malformed_pair p) )
       pairs (Ok BatMap.empty)
   in
-  strip_tag tag t |>> as_dictionary'
+  as_forms tag t |>> as_dictionary'
 
 let as_string = function Atom s -> Ok s | form -> Error (Error.expected_atom form)
 
@@ -75,8 +76,6 @@ let as_int f =
   let open Utilities.Result in
   let* s = as_string f in
   int_of_string_opt s |> Option.to_result ~none:(Error.not_a_number f)
-
-let keys d = BatMap.keys d |> BatFingerTree.of_enum
 
 module type CONFIGURABLE = sig
   type configuration

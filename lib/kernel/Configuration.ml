@@ -56,17 +56,16 @@ let registry : (string, (Concepts.Configuration.dictionary -> (Component.entry, 
   |> BatMap.add "listener" (entry_for Listener.make)
   |> BatMap.add "transport/tcp" (entry_for TCP.make)
 
-let component_of_term name term =
-  Result.bind
-    (BatMap.find_opt name registry |> Option.to_result ~none:(Error.unknown_module name))
-    (fun f -> f term)
-
-let inline_dictionary _k _dict = failwith "TODO"
+let component_of_form form =
+  let open Utilities.Result in
+  let open Concepts.Configuration in
+  let* name = tag_of form in
+  let* build = BatMap.find_opt name registry |> Option.to_result ~none:(Error.unknown_module name) in
+  as_dictionary name form |>> build
 
 let prepare t =
   let open Utilities.Result in
-  let open Concepts.Configuration in
-  let* props = as_dictionary "system" t in
-  keys props
-  |> BatFingerTree.map (fun k -> component_of_term k (inline_dictionary k props))
+  let* forms = Concepts.Configuration.as_forms "system" t in
+  BatFingerTree.of_list forms
+  |> BatFingerTree.map component_of_form
   |> Utilities.FingerTree.sequence
