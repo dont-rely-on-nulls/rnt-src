@@ -7,8 +7,8 @@ type term = Sexplib.Sexp.t
 module Error = struct
   open Condition
 
-  let missing_key key =
-    condition "missing-key" "An expected key was not found" ("key" |=| Value.String key)
+  let missing_key () =
+    condition "missing-key" "An expected key was not found" empty
 
   let mismatched_tag expected actual =
     condition "mismatched-tag" "A tag did not match what was expected"
@@ -43,11 +43,16 @@ let body_of = function List (_ :: body) -> Ok body | form -> Error (Error.bodyle
 
 type dictionary = (string, term) BatMap.t
 
-let value_for k ?default d =
-  let default = Option.to_result ~none:(Error.missing_key k) default in
-  BatMap.find_opt k d |> Option.map (fun x -> Ok x) |> Option.value ~default
+let value_for k d =
+  Ok (BatMap.find_opt k d)
 
-let as_dictionary t tag : (dictionary, Condition.condition) result =
+let required t = Option.to_result ~none:(Error.missing_key ()) t
+
+let either f default = function
+  | None -> Ok default
+  | Some t -> f t
+
+let as_dictionary tag t : (dictionary, Condition.condition) result =
   let open Utilities.Result in
   let strip_tag (tag : string) (t : term) =
     let* tag' = tag_of t in
@@ -70,3 +75,9 @@ let as_int f =
   let open Utilities.Result in
   let* s = as_string f in
   int_of_string_opt s |> Option.to_result ~none:(Error.not_a_number f)
+
+module type CONFIGURABLE = sig
+  type configuration
+
+  val parse : dictionary -> (configuration, Condition.condition) result
+end

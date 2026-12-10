@@ -145,9 +145,9 @@ type address = Label of string | Hash of Concepts.Hash.hash
 let parse (c : Concepts.Configuration.term) =
   let open Concepts.Configuration in
   let open Utilities.Result in
-  let* config = as_dictionary c "lmdb" in
-  let* path = value_for "path" config |>> as_string in
-  let* mode = value_for "mode" config |>> as_int in
+  let* config = as_dictionary "lmdb" c in
+  let* path = value_for "path" config |>> required |>> as_string in
+  let* mode = value_for "mode" config |>> required |>> as_int in
   Ok (path, mode)
 
 (* directories are traversable wherever they are readable *)
