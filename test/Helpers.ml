@@ -88,3 +88,15 @@ module Storage = struct
         end
   end
 end
+
+let root ?(evaluators = ["fol", Evaluators.FOL.make ()]) () =
+  let module LMDB = Backend.Storage.LMDB in
+  let module H = Storage.Make (LMDB) (Storage.LMDB_Configurator) in
+  let module I = Kernel.Initialization.Make (LMDB) in
+  let open Utilities.Result in
+  let directory = Filename.temp_dir "rnt-scratch" "" in
+  let* connection = H.connect (Storage.LMDB_Configurator.configure directory) in
+  at_exit (fun () ->
+      LMDB.disconnect connection;
+      try recursively_remove directory with Sys_error _ -> () );
+  I.initialize ~evaluators connection

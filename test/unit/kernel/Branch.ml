@@ -24,7 +24,7 @@ let publish ?denials root changes =
   ok (K.Scope.publish ?denials root ~branch:"master" ~home:library changes)
 
 let fresh books' =
-  let root = ok (Rnt.Scratch.root ()) in
+  let root = ok (Helpers.root ()) in
   publish root ["book", Some (books books'); "shelf", Some shelved];
   root
 
