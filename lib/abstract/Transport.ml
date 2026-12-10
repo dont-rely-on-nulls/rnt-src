@@ -1,3 +1,5 @@
+module type ADDRESS = Concepts.Configuration.CONFIGURABLE with type configuration = Unix.sockaddr
+
 module type TRANSPORT = sig
   include Concepts.Configuration.CONFIGURABLE
 

@@ -35,14 +35,12 @@ end = struct
   let make _ = Ok (listener BatFingerTree.empty)
 end
 
-module TCP : COMPONENT_BUILDER = struct
+module Transport (M : Abstract.Transport.TRANSPORT) (N : sig val name : string end) : COMPONENT_BUILDER = struct
   open Component
 
-  module M : (Abstract.Transport.TRANSPORT with type configuration = Backend.Transport.TCP.configuration) = Backend.Transport.TCP
-
-  type t = Backend.Transport.TCP.configuration
+  type t = M.configuration
   type extension = unit
-  let provision = provides "transport/tcp"
+  let provision = provides N.name
 
   let make dict =
     let open Utilities.Result in
@@ -55,11 +53,15 @@ module TCP : COMPONENT_BUILDER = struct
     |> Result.ok
 end
 
+module TCP = Transport (Backend.Transport.TCP) (struct let name = "transport/tcp" end)
+module UnixDomain = Transport (Backend.Transport.UnixDomain) (struct let name = "transport/unix" end)
+
 let registry : (string, (Concepts.Configuration.dictionary -> (Component.entry, Concepts.Condition.condition) result)) BatMap.t = (* TODO: something more extensible than this *)
   let entry_for f dict = f dict |> Result.map Component.entry in
   BatMap.empty
   |> BatMap.add "listener" (entry_for Listener.make)
   |> BatMap.add "transport/tcp" (entry_for TCP.make)
+  |> BatMap.add "transport/unix" (entry_for UnixDomain.make)
 
 let component_of_form form =
   let open Utilities.Result in
