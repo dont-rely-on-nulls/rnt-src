@@ -146,3 +146,7 @@ These do not block the steps above.
   handle!= in whichever test the collector happens to run, depending on
   the size of the minor heap.
 - The signatures in [[file:object-system.org][the object system]] predate the code.
+- Stores mount as [[file:drives.org][drives]] =\system\A=, =\system\B=, and so on. A branch
+  is a [[file:../lib/kernel/Merkle.ml][Merkle]] tree over one storage, so it cannot hold relations
+  from two drives: that needs pointers that cross stores. Until then a
+  relation lives whole in one drive.

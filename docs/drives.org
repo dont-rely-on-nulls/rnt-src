@@ -1,0 +1,63 @@
+#+TITLE: Drives
+
+RNT keeps its state in stores of different formats, such as LMDB or
+etcd, and can mount several at once. Each store is a drive, named by
+one uppercase letter, and the configuration says which store is which
+drive.
+
+#+begin_src lisp
+(system
+ (storage/lmdb (drive A) (path "/tmp/rnt-a"))
+ (storage/etcd (drive B) ...))
+#+end_src
+
+* Layout
+The root and =\system= are namespaces in memory that organize the
+tree. Each drive sits under =\system= and holds what is persistent: its
+branches, and through them its multigroups and relations. Evaluators,
+sessions and applications are live objects that no store keeps, so
+they stay beside the drives.
+
+#+begin_example
+\system
+├─ A
+│  └─ branch
+│     └─ master → multigroups → relations
+├─ B
+│  └─ branch
+│     └─ master → ...
+├─ evaluator
+├─ session
+└─ application
+#+end_example
+
+A branch is a [[file:../lib/kernel/Merkle.ml][Merkle]] tree over one storage, so it already belongs to
+one drive. A drive is a forest of branches with its own history in its
+own backend; that is what showing it in the tree gives.
+
+Programs do not name drives. A program runs in a session, the session
+is bound to a branch, and only whoever opens the session chooses
+=\system\A\branch\master=. The program sees relations.
+
+A branch cannot hold relations from two drives, because that needs
+pointers that cross stores. The [[file:roadmap.org::*Alongside][roadmap]] keeps this open.
+
+* Components
+Storage follows the shape of transports. =STORAGE= is =CONFIGURABLE=,
+and =connect= takes the configuration its =parse= returns. A functor
+=Store (S) (N)= turns a storage into a component: it reads =drive=,
+which =S.parse= never sees, and extends the root by giving it the
+letter, the storage module and its configuration. Each store gets its
+own provision, so two drives can use the same format.
+
+The root component connects each store it is given and builds that
+drive's subtree, and disconnects them when released.
+
+* Steps
+1. =STORAGE= is =CONFIGURABLE=, and LMDB defaults =mode= to =0o600=.
+2. =initialize= takes the drives as letters and connections and builds
+   =\system\<letter>\branch= for each. =Scope= takes the drive with the
+   branch, and the tests move to =\system\A\branch=. This changes
+   where every branch lives, so it lands alone.
+3. =Store (S) (N)= and the root component wire the configuration to
+   =initialize=.
