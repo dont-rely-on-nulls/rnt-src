@@ -11,15 +11,13 @@ module type COMPONENT_BUILDER = sig
   type t
   type extension
 
+  val provision : (t, extension) Component.provision
   val make : Concepts.Configuration.dictionary -> ((t, extension) Component.component, Concepts.Condition.condition) result
 end
 
 module Listener : sig
-  type t
-  type extension
-  val provision : (t, extension) Component.provision
+  include COMPONENT_BUILDER
   val transport : ((module Abstract.Transport.TRANSPORT with type configuration = 'a) * 'a) -> extension
-  val make : unit -> (t, extension) Component.component
 end = struct
   open Component
 
@@ -34,7 +32,7 @@ end = struct
       ~mount:(fun ts t -> Ok (listener (BatFingerTree.snoc ts t)))
       transports
 
-  let make () = listener BatFingerTree.empty
+  let make _ = Ok (listener BatFingerTree.empty)
 end
 
 module Transport (M : Abstract.Transport.TRANSPORT) (N : sig val name : string end) : COMPONENT_BUILDER = struct
@@ -59,11 +57,9 @@ module TCP = Transport (Backend.Transport.TCP) (struct let name = "transport/tcp
 module UnixDomain = Transport (Backend.Transport.UnixDomain) (struct let name = "transport/unix" end)
 
 module Root : sig
-  type t
-  type extension
-  val provision : (t, extension) Component.provision
+  include COMPONENT_BUILDER
+
   val drive : string -> ((module Abstract.Storage.STORAGE with type configuration = 'a) * 'a) -> extension
-  val make : unit -> ((t, extension) Component.component, Concepts.Condition.condition) result
 end = struct
   open Component
 
@@ -91,7 +87,7 @@ end = struct
     disconnects := disconnect :: !disconnects;
     Ok (component ~provides:provision ~extends:BatFingerTree.empty ~mount ~release t)
 
-  let make () =
+  let make _ =
     let open Utilities.Result in
     let* root = Initialization.system () in
     Ok (component ~provides:provision ~extends:BatFingerTree.empty ~mount ~release { root; disconnects = ref [] })
@@ -103,13 +99,15 @@ module Store (S : Abstract.Storage.STORAGE) (N : sig val name : string end) : CO
   type t = S.configuration
   type extension = |
 
+  let provision = provides N.name
+
   let make dict =
     let open Utilities.Result in
     let open Concepts.Configuration in
     let* name = value_for "drive" dict |>> required |>> as_string in
     let* config = S.parse dict in
     component
-      ~provides:(provides N.name)
+      ~provides:provision
       ~extends:(BatFingerTree.of_list [ extends Root.provision (fun c ->
                                             Ok (Root.drive name ((module S), c))) ])
       config
@@ -140,5 +138,6 @@ let prepare t =
     |> BatFingerTree.map component_of_form
     |> Utilities.FingerTree.sequence
   in
-  let* root = Root.make () in
-  Ok (BatFingerTree.cons (BatFingerTree.cons configured (Component.entry (Listener.make ()))) (Component.entry root))
+  let* root = Root.make Concepts.Configuration.empty in
+  let* listener = Listener.make Concepts.Configuration.empty in
+  Ok (BatFingerTree.cons (BatFingerTree.cons configured (Component.entry listener)) (Component.entry root))

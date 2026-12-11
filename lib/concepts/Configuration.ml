@@ -77,6 +77,9 @@ let as_int f =
   let* s = as_string f in
   int_of_string_opt s |> Option.to_result ~none:(Error.not_a_number f)
 
+let nil = Sexplib.Sexp.List []
+let empty = BatMap.empty
+
 module type CONFIGURABLE = sig
   type configuration
 
