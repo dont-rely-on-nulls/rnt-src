@@ -10,14 +10,16 @@ end
 module type COMPONENT_BUILDER = sig
   type t
   type extension
-  val provision : (t, extension) Component.provision
 
   val make : Concepts.Configuration.dictionary -> ((t, extension) Component.component, Concepts.Condition.condition) result
 end
 
 module Listener : sig
-  include COMPONENT_BUILDER
+  type t
+  type extension
+  val provision : (t, extension) Component.provision
   val transport : ((module Abstract.Transport.TRANSPORT with type configuration = 'a) * 'a) -> extension
+  val make : unit -> (t, extension) Component.component
 end = struct
   open Component
 
@@ -32,7 +34,7 @@ end = struct
       ~mount:(fun ts t -> Ok (listener (BatFingerTree.snoc ts t)))
       transports
 
-  let make _ = Ok (listener BatFingerTree.empty)
+  let make () = listener BatFingerTree.empty
 end
 
 module Transport (M : Abstract.Transport.TRANSPORT) (N : sig val name : string end) : COMPONENT_BUILDER = struct
@@ -56,12 +58,72 @@ end
 module TCP = Transport (Backend.Transport.TCP) (struct let name = "transport/tcp" end)
 module UnixDomain = Transport (Backend.Transport.UnixDomain) (struct let name = "transport/unix" end)
 
+module Root : sig
+  type t
+  type extension
+  val provision : (t, extension) Component.provision
+  val drive : string -> ((module Abstract.Storage.STORAGE with type configuration = 'a) * 'a) -> extension
+  val make : unit -> ((t, extension) Component.component, Concepts.Condition.condition) result
+end = struct
+  open Component
+
+  type extension = Drive: string * ((module Abstract.Storage.STORAGE with type configuration = 's) * 's) -> extension
+  type t = { root: Protocols.Handle.t; disconnects: (unit -> unit) list ref }
+  let provision = provides "root"
+
+  let drive name m = Drive (name, m)
+
+  let attach root (Drive (name, ((module S), config))) =
+    let module I = Initialization.Make (S) in
+    let open Utilities.Result in
+    let* conn = S.connect config in
+    match I.drive root name conn with
+    | Ok () -> Ok (fun () -> S.disconnect conn)
+    | Error e -> S.disconnect conn; Error e
+
+  let release { root; disconnects } =
+    Protocols.Handle.release root;
+    List.iter (fun disconnect -> disconnect ()) !disconnects
+
+  let rec mount ({ root; disconnects } as t) d =
+    let open Utilities.Result in
+    let* disconnect = attach root d in
+    disconnects := disconnect :: !disconnects;
+    Ok (component ~provides:provision ~extends:BatFingerTree.empty ~mount ~release t)
+
+  let make () =
+    let open Utilities.Result in
+    let* root = Initialization.system () in
+    Ok (component ~provides:provision ~extends:BatFingerTree.empty ~mount ~release { root; disconnects = ref [] })
+end
+
+module Store (S : Abstract.Storage.STORAGE) (N : sig val name : string end) : COMPONENT_BUILDER = struct
+  open Component
+
+  type t = S.configuration
+  type extension = unit
+
+  let make dict =
+    let open Utilities.Result in
+    let open Concepts.Configuration in
+    let* name = value_for "drive" dict |>> required |>> as_string in
+    let* config = S.parse dict in
+    component
+      ~provides:(provides N.name)
+      ~extends:(BatFingerTree.of_list [ extends Root.provision (fun c ->
+                                            Ok (Root.drive name ((module S), c))) ])
+      config
+    |> Result.ok
+end
+
+module LMDB = Store (Backend.Storage.LMDB) (struct let name = "storage/lmdb" end)
+
 let registry : (string, (Concepts.Configuration.dictionary -> (Component.entry, Concepts.Condition.condition) result)) BatMap.t = (* TODO: something more extensible than this *)
   let entry_for f dict = f dict |> Result.map Component.entry in
   BatMap.empty
-  |> BatMap.add "listener" (entry_for Listener.make)
   |> BatMap.add "transport/tcp" (entry_for TCP.make)
   |> BatMap.add "transport/unix" (entry_for UnixDomain.make)
+  |> BatMap.add "storage/lmdb" (entry_for LMDB.make)
 
 let component_of_form form =
   let open Utilities.Result in
@@ -73,6 +135,10 @@ let component_of_form form =
 let prepare t =
   let open Utilities.Result in
   let* forms = Concepts.Configuration.as_forms "system" t in
-  BatFingerTree.of_list forms
-  |> BatFingerTree.map component_of_form
-  |> Utilities.FingerTree.sequence
+  let* configured =
+    BatFingerTree.of_list forms
+    |> BatFingerTree.map component_of_form
+    |> Utilities.FingerTree.sequence
+  in
+  let* root = Root.make () in
+  Ok (BatFingerTree.cons (BatFingerTree.cons configured (Component.entry (Listener.make ()))) (Component.entry root))
