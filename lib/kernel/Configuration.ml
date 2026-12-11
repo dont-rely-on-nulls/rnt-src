@@ -41,7 +41,7 @@ module Transport (M : Abstract.Transport.TRANSPORT) (N : sig val name : string e
   open Component
 
   type t = M.configuration
-  type extension = unit
+  type extension = |
   let provision = provides N.name
 
   let make dict =
@@ -101,7 +101,7 @@ module Store (S : Abstract.Storage.STORAGE) (N : sig val name : string end) : CO
   open Component
 
   type t = S.configuration
-  type extension = unit
+  type extension = |
 
   let make dict =
     let open Utilities.Result in
