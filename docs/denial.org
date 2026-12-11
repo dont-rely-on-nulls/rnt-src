@@ -16,8 +16,8 @@ where a rule is written as a query for its own counterexamples.
 Each multigroup holds its denials beside its schemas.
 
 #+begin_example
-\system\branch\master\multigroup\library\schema\default\relation\book
-\system\branch\master\multigroup\library\denial\no-books
+\system\A\branch\master\multigroup\library\schema\default\relation\book
+\system\A\branch\master\multigroup\library\denial\no-books
 #+end_example
 
 A multigroup stores a denial the way a schema stores a relation. An

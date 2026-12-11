@@ -97,11 +97,11 @@ let rec make branch home =
             |> Result.map BatFingerTree.to_list (* FIXME: use finger trees thoroughly *)
         end ]
 
-let heads = Path.("system" @/ "branch" @/ this)
+let heads drive = Path.("system" @/ drive @/ "branch" @/ this)
 
-let of_root root ~branch home =
+let of_root root ~drive ~branch home =
   let open Utilities.Result in
-  let* state = Path.lookup root Path.("system" @/ "branch" @/ branch @/ this) in
+  let* state = Path.lookup root Path.("system" @/ drive @/ "branch" @/ branch @/ this) in
   Ok (make state home)
 
 let branch i = Protocols.Handle.invoke i (fun o -> o#branch)
@@ -126,7 +126,7 @@ module Error = struct
       ("branch" |=| Concepts.Value.String branch)
 end
 
-let publish ?(denials = []) root ~branch ~home bindings =
+let publish ?(denials = []) root ~drive ~branch ~home bindings =
   let open Utilities.Result in
   let* changes =
     List.map
@@ -150,7 +150,7 @@ let publish ?(denials = []) root ~branch ~home bindings =
   let changes = changes @ denied in
   if List.is_empty changes then Ok ()
   else
-    let* state = Path.lookup root Path.("system" @/ "branch" @/ branch @/ this) in
+    let* state = Path.lookup root Path.("system" @/ drive @/ "branch" @/ branch @/ this) in
     let* next = Path.assoc_all state changes in
-    let* landed = Path.update root heads branch (Some state) (Some next) in
+    let* landed = Path.update root (heads drive) branch (Some state) (Some next) in
     if landed then Ok () else Error (Error.moved branch)

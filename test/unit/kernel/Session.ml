@@ -20,9 +20,10 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
       begin
         let open Utilities.Result in
         let open Rnt.Kernel.Path in
-        let* root = I.initialize conn in
+        let* root = Rnt.Kernel.Initialization.system () in
+        let* () = I.drive root "A" conn in
         let* branch = B.make conn in
-        let* _ = update root ("system" @/ "branch" @/ this) "client" None (Some branch) in
+        let* _ = update root ("system" @/ "A" @/ "branch" @/ this) "client" None (Some branch) in
         let* tip = address branch in
         let session = Session.make conn {Protocols.Session.snapshot= tip} in
         let* _ =
@@ -34,7 +35,7 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
         let before = finds root library in
         let* multigroup = M.make conn in
         let* branch' = assoc branch ("multigroup" @/ this) "library" (Some multigroup) in
-        let* _ = update root ("system" @/ "branch" @/ this) "client" (Some branch) (Some branch') in
+        let* _ = update root ("system" @/ "A" @/ "branch" @/ this) "client" (Some branch) (Some branch') in
         let unchanged = finds root library in
         let* tip' = address branch' in
         let* interface = Protocols.Handle.require Protocols.Session.from session in

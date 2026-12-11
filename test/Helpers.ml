@@ -99,4 +99,6 @@ let root ?(evaluators = ["fol", Evaluators.FOL.make ()]) () =
   at_exit (fun () ->
       LMDB.disconnect connection;
       try recursively_remove directory with Sys_error _ -> () );
-  I.initialize ~evaluators connection
+  let* root = Kernel.Initialization.system ~evaluators () in
+  let* () = I.drive root "A" connection in
+  Ok root

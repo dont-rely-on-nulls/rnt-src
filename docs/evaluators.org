@@ -117,9 +117,9 @@ program is invoked =within=. It can reach nothing else.
 
 Resolving paths at each invocation is what lets one program run against
 any state. Read through
-=\system\branch\master\multigroup\m\schema\s\relation\r=, a stored
+=\system\A\branch\master\multigroup\m\schema\s\relation\r=, a stored
 program runs within that branch state. Read through
-=\system\branch\master\previous\...=, it runs within the previous state
+=\system\A\branch\master\previous\...=, it runs within the previous state
 and reads what was there then. It can never read outside its branch.
 
 Evaluation never commits, and neither does exhausting a cursor.

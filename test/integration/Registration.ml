@@ -14,7 +14,7 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
   let shelf =
     Kernel.Path.("multigroup" @/ "library" @/ "schema" @/ "default" @/ "relation" @/ "shelf" @/ this)
 
-  let stacks = Kernel.Path.("system" @/ "branch" @/ "stacks" @/ this)
+  let stacks = Kernel.Path.("system" @/ "A" @/ "branch" @/ "stacks" @/ this)
 
   let titled title =
     { Concepts.Tuple.type_= "book";
@@ -25,7 +25,8 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
   let run conn =
     let open Utilities.Result in
     begin
-      let* root = I.initialize ~evaluators:["fol", Evaluators.FOL.make ()] conn in
+      let* root = Kernel.Initialization.system ~evaluators:["fol", Evaluators.FOL.make ()] () in
+      let* () = I.drive root "A" conn in
       let* relation = H.relation conn ["title"; "author"] [titled "SQL and Relational Theory"] in
       let* stored =
         E.persist conn ~name:"shelf"
@@ -42,13 +43,14 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
       let* branch' =
         Kernel.Path.(assoc branch ("multigroup" @/ this) "library" (Some multigroup))
       in
-      Kernel.Path.(update root ("system" @/ "branch" @/ this) "stacks" None (Some branch'))
+      Kernel.Path.(update root ("system" @/ "A" @/ "branch" @/ this) "stacks" None (Some branch'))
     end
     |> Helpers.condition_as_failure
     |> ignore;
     let attributes, shelved =
       begin
-        let* root = I.initialize ~evaluators:["fol", Evaluators.FOL.make ()] conn in
+        let* root = Kernel.Initialization.system ~evaluators:["fol", Evaluators.FOL.make ()] () in
+        let* () = I.drive root "A" conn in
         let* branch = Kernel.Path.lookup root stacks in
         let* _ = Kernel.Path.lookup branch book in
         let* plan = Evaluators.FOL.(instantiate branch (Base shelf)) in
