@@ -130,6 +130,17 @@ let component_of_form form =
   let* build = BatMap.find_opt name registry |> Option.to_result ~none:(Error.unknown_module name) in
   as_dictionary name form |>> build
 
+let make_prelude () =
+  let open Utilities.Result in
+  let open Concepts.Configuration in
+  let* root = Root.make empty in
+  let* listener = Listener.make empty in
+  let* supervisor = Supervisor.make empty in
+  Ok (BatFingerTree.of_list
+        [ Component.entry listener;
+          Component.entry root;
+          Component.entry supervisor ])
+
 let prepare t =
   let open Utilities.Result in
   let* forms = Concepts.Configuration.as_forms "system" t in
@@ -138,6 +149,5 @@ let prepare t =
     |> BatFingerTree.map component_of_form
     |> Utilities.FingerTree.sequence
   in
-  let* root = Root.make Concepts.Configuration.empty in
-  let* listener = Listener.make Concepts.Configuration.empty in
-  Ok (BatFingerTree.cons (BatFingerTree.cons configured (Component.entry listener)) (Component.entry root))
+  let* prelude = make_prelude () in
+  Ok (BatFingerTree.append configured prelude)
