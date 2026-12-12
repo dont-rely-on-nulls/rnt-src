@@ -1,0 +1,152 @@
+module Error = struct
+  open Concepts.Condition
+
+  let unknown_module name = condition "unknown-module" "The configuration specifies a module that is not known to the system"
+                              ("name" |=| Concepts.Value.String name)
+end
+
+(* TODO: none of this should be here *)
+
+module type COMPONENT_BUILDER = sig
+  type t
+  type extension
+
+  val provision : (t, extension) Component.provision
+  val make : Concepts.Configuration.dictionary -> ((t, extension) Component.component, Concepts.Condition.condition) result
+end
+
+module Listener : sig
+  include COMPONENT_BUILDER
+  val transport : ((module Abstract.Transport.TRANSPORT with type configuration = 'a) * 'a) -> extension
+end = struct
+  open Component
+
+  type extension = Transport: ((module Abstract.Transport.TRANSPORT with type configuration = 't) * 't) -> extension
+  type t = extension BatFingerTree.t
+  let provision = provides "listener"
+
+  let transport m = Transport m
+
+  let rec listener transports =
+    component ~provides:provision ~extends:BatFingerTree.empty
+      ~mount:(fun ts t -> Ok (listener (BatFingerTree.snoc ts t)))
+      transports
+
+  let make _ = Ok (listener BatFingerTree.empty)
+end
+
+module Transport (M : Abstract.Transport.TRANSPORT) (N : sig val name : string end) : COMPONENT_BUILDER = struct
+  open Component
+
+  type t = M.configuration
+  type extension = |
+  let provision = provides N.name
+
+  let make dict =
+    let open Utilities.Result in
+    let* config = M.parse dict in
+    component
+      ~provides:provision
+      ~extends:(BatFingerTree.of_list [ extends Listener.provision (fun c ->
+                                            Ok (Listener.transport ((module M), c))) ])
+      config
+    |> Result.ok
+end
+
+module TCP = Transport (Backend.Transport.TCP) (struct let name = "transport/tcp" end)
+module UnixDomain = Transport (Backend.Transport.UnixDomain) (struct let name = "transport/unix" end)
+
+module Root : sig
+  include COMPONENT_BUILDER
+
+  val drive : string -> ((module Abstract.Storage.STORAGE with type configuration = 'a) * 'a) -> extension
+end = struct
+  open Component
+
+  type extension = Drive: string * ((module Abstract.Storage.STORAGE with type configuration = 's) * 's) -> extension
+  type t = { root: Protocols.Handle.t; disconnects: (unit -> unit) list ref }
+  let provision = provides "root"
+
+  let drive name m = Drive (name, m)
+
+  let attach root (Drive (name, ((module S), config))) =
+    let module I = Initialization.Make (S) in
+    let open Utilities.Result in
+    let* conn = S.connect config in
+    match I.drive root name conn with
+    | Ok () -> Ok (fun () -> S.disconnect conn)
+    | Error e -> S.disconnect conn; Error e
+
+  let release { root; disconnects } =
+    Protocols.Handle.release root;
+    List.iter (fun disconnect -> disconnect ()) !disconnects
+
+  let rec mount ({ root; disconnects } as t) d =
+    let open Utilities.Result in
+    let* disconnect = attach root d in
+    disconnects := disconnect :: !disconnects;
+    Ok (component ~provides:provision ~extends:BatFingerTree.empty ~mount ~release t)
+
+  let make _ =
+    let open Utilities.Result in
+    let* root = Initialization.system () in
+    Ok (component ~provides:provision ~extends:BatFingerTree.empty ~mount ~release { root; disconnects = ref [] })
+end
+
+module Store (S : Abstract.Storage.STORAGE) (N : sig val name : string end) : COMPONENT_BUILDER = struct
+  open Component
+
+  type t = S.configuration
+  type extension = |
+
+  let provision = provides N.name
+
+  let make dict =
+    let open Utilities.Result in
+    let open Concepts.Configuration in
+    let* name = value_for "drive" dict |>> required |>> as_string in
+    let* config = S.parse dict in
+    component
+      ~provides:provision
+      ~extends:(BatFingerTree.of_list [ extends Root.provision (fun c ->
+                                            Ok (Root.drive name ((module S), c))) ])
+      config
+    |> Result.ok
+end
+
+module LMDB = Store (Backend.Storage.LMDB) (struct let name = "storage/lmdb" end)
+
+let registry : (string, (Concepts.Configuration.dictionary -> (Component.entry, Concepts.Condition.condition) result)) BatMap.t = (* TODO: something more extensible than this *)
+  let entry_for f dict = f dict |> Result.map Component.entry in
+  BatMap.empty
+  |> BatMap.add "transport/tcp" (entry_for TCP.make)
+  |> BatMap.add "transport/unix" (entry_for UnixDomain.make)
+  |> BatMap.add "storage/lmdb" (entry_for LMDB.make)
+
+let component_of_form form =
+  let open Utilities.Result in
+  let open Concepts.Configuration in
+  let* name = tag_of form in
+  let* build = BatMap.find_opt name registry |> Option.to_result ~none:(Error.unknown_module name) in
+  as_dictionary name form |>> build
+
+let make_prelude () =
+  let open Utilities.Result in
+  let open Concepts.Configuration in
+  let* root = Root.make empty in
+  let* listener = Listener.make empty in
+  let* supervisor = Supervisor.make empty in
+  Ok (BatFingerTree.of_list
+        [ Component.entry listener;
+          Component.entry root ])
+
+let prepare t =
+  let open Utilities.Result in
+  let* forms = Concepts.Configuration.as_forms "system" t in
+  let* configured =
+    BatFingerTree.of_list forms
+    |> BatFingerTree.map component_of_form
+    |> Utilities.FingerTree.sequence
+  in
+  let* prelude = make_prelude () in
+  Ok (BatFingerTree.append configured prelude)

@@ -1,11 +1,4 @@
 module Make (S : Abstract.Storage.STORAGE) = struct
-  (* A branch state holds its multigroups and a backlink to the state it
-     succeeded, each multigroup its relations:
-
-     \system\branch\master\multigroup\universe\relation\planet
-     \system\branch\master\previous\multigroup\universe\relation\planet
-   *)
-
   module SI = Storage.Make (S)
   module M = Multigroup.Make (S)
   module MultigroupM = Merkle.Interface (S) (Merkle.StringKey) (M)

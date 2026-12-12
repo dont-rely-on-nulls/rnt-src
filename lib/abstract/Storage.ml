@@ -1,9 +1,11 @@
 module type STORAGE = sig
+  include Concepts.Configuration.CONFIGURABLE
+
   type connection
   type transaction
   type address = Label of string | Hash of Concepts.Hash.hash
 
-  val connect : Concepts.Configuration.term -> (connection, Concepts.Condition.condition) result
+  val connect : configuration -> (connection, Concepts.Condition.condition) result
 
   (** close `connection`, after which none of its transactions may be used *)
   val disconnect : connection -> unit

@@ -4,6 +4,10 @@ module Error = struct
   let taken name =
     condition "name-taken" "A namespace already binds the name"
       ("name" |=| Concepts.Value.String name)
+
+  let not_a_drive name =
+    condition "not-a-drive" "A drive is named by one uppercase letter"
+      ("name" |=| Concepts.Value.String name)
 end
 
 let bind namespace (name, handle) =
@@ -26,28 +30,32 @@ let mount root name =
       let* mounted = namespace ["evaluator", Namespace.make ()] in
       bind root (name, mounted)
 
+let system ?(evaluators = []) () =
+  let open Utilities.Result in
+  let root = Namespace.make () in
+  let* evaluator = namespace evaluators in
+  let* system =
+    namespace
+      ["evaluator", evaluator; "session", Namespace.make (); "application", Namespace.make ()]
+  in
+  let* () = bind root ("system", system) in
+  Ok root
+
+let letter name = String.length name = 1 && name.[0] >= 'A' && name.[0] <= 'Z'
+
 module Make (S : Abstract.Storage.STORAGE) = struct
   module BM = BranchManager.Make (S)
   module B = Branch.Make (S)
 
-  (* The heads of \system's branches, of which there is always a master,
-     are kept under the label rnt-head. *)
-  let initialize ?(evaluators = []) conn =
+  let drive root name conn =
     let open Utilities.Result in
-    let root = Namespace.make () in
-    let* evaluator = namespace evaluators in
+    let* () = if letter name then Ok () else Error (Error.not_a_drive name) in
     let* branch = BM.make ~root conn "rnt-head" in
     let* () =
       if Path.lookup branch Path.("master" @/ this) |> Result.is_ok then Ok ()
       else Result.bind (B.make conn) (fun empty -> bind branch ("master", empty))
     in
-    let* system =
-      namespace
-        [ "branch", branch;
-          "evaluator", evaluator;
-          "session", Namespace.make ();
-          "application", Namespace.make () ]
-    in
-    let* () = bind root ("system", system) in
-    Ok root
+    let* drive = namespace ["branch", branch] in
+    let* bound = Path.update root Path.("system" @/ this) name None (Some drive) in
+    if bound then Ok () else Error (Error.taken name)
 end

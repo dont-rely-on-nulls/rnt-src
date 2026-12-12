@@ -5,7 +5,7 @@ module C = Rnt.Concepts
 
 let ok = Helpers.condition_as_failure
 let library = {K.Scope.multigroup= "library"; schema= "default"}
-let master = K.Path.("system" @/ "branch" @/ "master" @/ this)
+let master = K.Path.("system" @/ "A" @/ "branch" @/ "master" @/ this)
 let under a b = K.Path.(of_list (to_list a @ to_list b))
 let shelf = K.Scope.path library "shelf"
 let s v = C.Value.String v
@@ -21,10 +21,10 @@ let shelved =
     Rnt.Evaluators.FOL.(program (Base (K.Scope.path library "book")))
 
 let publish ?denials root changes =
-  ok (K.Scope.publish ?denials root ~branch:"master" ~home:library changes)
+  ok (K.Scope.publish ?denials root ~drive:"A" ~branch:"master" ~home:library changes)
 
 let fresh books' =
-  let root = ok (Rnt.Scratch.root ()) in
+  let root = ok (Helpers.root ()) in
   publish root ["book", Some (books books'); "shelf", Some shelved];
   root
 
@@ -71,11 +71,11 @@ let unbinding_removes_a_relation () =
 
 let a_scope_reads_names_from_its_home () =
   let root = fresh ["Codd"] in
-  K.Scope.publish root ~branch:"master"
+  K.Scope.publish root ~drive:"A" ~branch:"master"
     ~home:{K.Scope.multigroup= "store"; schema= "default"}
     ["stock", Some (books ["Date"]); "archive:old", Some (books ["Codd"])]
   |> ok;
-  let scope = ok (K.Scope.of_root root ~branch:"master" library) in
+  let scope = ok (K.Scope.of_root root ~drive:"A" ~branch:"master" library) in
   let directory = Option.get (P.Directory.from scope) in
   let found name = ok (P.Directory.find directory name) |> Option.map titles in
   check
@@ -219,7 +219,7 @@ let a_head_moves_only_to_an_admitted_state () =
     (denied proposed);
   check bool "publishing it is refused" true
     (Result.is_error
-       (K.Scope.publish root ~branch:"master" ~home:library ["book", Some (books ["Codd"])]) );
+       (K.Scope.publish root ~drive:"A" ~branch:"master" ~home:library ["book", Some (books ["Codd"])]) );
   check bool "and the head stays" true
     (C.Hash.hash_equals (address head) (address (ok (K.Path.lookup root master))))
 
@@ -229,7 +229,7 @@ let a_rule_spans_multigroups () =
   publish root ~denials:["audit:no-books", Some shelved] ["loan", Some (books ["Codd"])];
   check bool "a commit to library is judged by audit" true
     (Result.is_error
-       (K.Scope.publish root ~branch:"master" ~home:library ["book", Some (books ["Codd"])]) );
+       (K.Scope.publish root ~drive:"A" ~branch:"master" ~home:library ["book", Some (books ["Codd"])]) );
   check (list Helpers.value) "one audit's denial does not mind lands"
     [s "Codd"]
     (read root (under master (K.Scope.path library "loan")))
@@ -239,7 +239,7 @@ let a_denial_without_end_cannot_be_installed () =
   with_toys root;
   let endless = K.EphemeralRelation.of_program title (toy_program "toys:toy" "endless") in
   Helpers.refuses "the state holding it cannot be judged" "unjudgeable-denial"
-    (K.Scope.publish root ~branch:"master" ~home:library ~denials:["endless", Some endless] [])
+    (K.Scope.publish root ~drive:"A" ~branch:"master" ~home:library ~denials:["endless", Some endless] [])
 
 let a_denial_program_runs_once_per_judgement () =
   let root = fresh [] in
@@ -248,7 +248,7 @@ let a_denial_program_runs_once_per_judgement () =
   let dated = K.EphemeralRelation.of_program title (toy_program "toys:toy" "Date") in
   check bool "a denial holding a book refuses the commit" true
     (Result.is_error
-       (K.Scope.publish root ~branch:"master" ~home:library ~denials:["dated", Some dated] []) );
+       (K.Scope.publish root ~drive:"A" ~branch:"master" ~home:library ~denials:["dated", Some dated] []) );
   check int "and its program ran once to judge it" 1 !evaluations
 
 let a_denial_binds_an_attribute () =
@@ -262,7 +262,7 @@ let a_denial_binds_an_attribute () =
   publish root ~denials:["no-codd", Some codd] [];
   check bool "a book the rule binds is refused" true
     (Result.is_error
-       (K.Scope.publish root ~branch:"master" ~home:library ["book", Some (books ["Date"; "Codd"])]) );
+       (K.Scope.publish root ~drive:"A" ~branch:"master" ~home:library ["book", Some (books ["Date"; "Codd"])]) );
   publish root ["book", Some (books ["Date"; "Darwen"])];
   check (list Helpers.value) "any other book lands"
     [s "Darwen"; s "Date"]

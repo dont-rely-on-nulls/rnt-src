@@ -56,6 +56,12 @@ module Storage = struct
     module SI = Kernel.Storage.Make (S)
     module SR = Kernel.SubstantialRelation.Make (S)
 
+    let connect term =
+      let open Utilities.Result in
+      let open Concepts.Configuration in
+      let* tag = tag_of term in
+      as_dictionary tag term |>> S.parse |>> S.connect
+
     let store_schema tx attributes =
       Concepts.Encoding.Bencode.(Dict (List.map (fun a -> a, String "string") attributes) |> to_blob)
       |> SI.store_blob tx
@@ -75,10 +81,24 @@ module Storage = struct
       with_temporary_directory dir begin fun dir ->
           begin
             let open Utilities.Result in
-            let* conn = S.connect (C.configure dir) in
+            let* conn = connect (C.configure dir) in
             Ok (Fun.protect ~finally:(fun () -> S.disconnect conn) (fun () -> f conn))
           end
           |> condition_as_failure
         end
   end
 end
+
+let root ?(evaluators = ["fol", Evaluators.FOL.make ()]) () =
+  let module LMDB = Backend.Storage.LMDB in
+  let module H = Storage.Make (LMDB) (Storage.LMDB_Configurator) in
+  let module I = Kernel.Initialization.Make (LMDB) in
+  let open Utilities.Result in
+  let directory = Filename.temp_dir "rnt-scratch" "" in
+  let* connection = H.connect (Storage.LMDB_Configurator.configure directory) in
+  at_exit (fun () ->
+      LMDB.disconnect connection;
+      try recursively_remove directory with Sys_error _ -> () );
+  let* root = Kernel.Initialization.system ~evaluators () in
+  let* () = I.drive root "A" connection in
+  Ok root

@@ -1,12 +1,3 @@
-(* A program is an image just like PE, but we represent it as an
-   object. It should have the kind of executable it is, indicating the
-   evaluator needed for it to be executed and a type (generally it can
-   be a tree) that can be interpreted/compiled by said evaluator, and
-   finally the source code in plain text so we can display it for
-   debug. We can persist programs under
-   \system\branch\<b>\multigroup\<m>\program\, but we are not
-   obligated to, they can be merely temporary in memory. *)
-
 module Error = struct
   open Concepts.Condition
 

@@ -21,9 +21,10 @@ type Protocols.Handle.protocol += Scope of implementation
 
 val make : Protocols.Handle.t -> home -> Protocols.Handle.t
 
-(** [home] in the head of \system\branch\[branch]. *)
+(** [home] in the head of \system\[drive]\branch\[branch]. *)
 val of_root :
   Protocols.Handle.t ->
+  drive:string ->
   branch:string ->
   home ->
   (Protocols.Handle.t, Concepts.Condition.condition) result
@@ -56,7 +57,7 @@ val locate : home -> string -> Path.t option
 val attribute : home -> string -> string -> string option
 
 (** bind each named relation to its value, or unbind it on [None], in the
-    head of \system\branch\[branch], as one successor state. A multigroup
+    head of \system\[drive]\branch\[branch], as one successor state. A multigroup
     or schema not there yet is made, and a value with no address is
     stored as a schema stores it: a program as itself, a relation as its
     tuples. [denials] are named [d], in
@@ -65,6 +66,7 @@ val attribute : home -> string -> string -> string option
 val publish :
   ?denials:(string * Protocols.Handle.t option) list ->
   Protocols.Handle.t ->
+  drive:string ->
   branch:string ->
   home:home ->
   (string * Protocols.Handle.t option) list ->

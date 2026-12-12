@@ -28,7 +28,7 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
   let creates_missing_directories () =
     Helpers.with_temporary_directory "storage-test" (fun base ->
         let path = Filename.concat (Filename.concat base "nested") "db" in
-        S.connect (C.configure path) |> Helpers.condition_as_failure |> S.disconnect;
+        H.connect (C.configure path) |> Helpers.condition_as_failure |> S.disconnect;
         check bool "the storage directory exists" true (Sys.is_directory path) )
 
   let suite prefix =
