@@ -138,8 +138,7 @@ let make_prelude () =
   let* supervisor = Supervisor.make empty in
   Ok (BatFingerTree.of_list
         [ Component.entry listener;
-          Component.entry root;
-          Component.entry supervisor ])
+          Component.entry root ])
 
 let prepare t =
   let open Utilities.Result in
