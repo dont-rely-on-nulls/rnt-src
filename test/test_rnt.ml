@@ -1,6 +1,7 @@
 let all_suites =
   Unit.Backend.Storage.suites ()
   @ Unit.Concepts.Cardinality.suites ()
+  @ Unit.Utilities.suites ()
   @ Unit.Kernel.EphemeralRelation.suites ()
   @ Unit.Kernel.Merkle.suites ()
   @ Unit.Kernel.SubstantialRelation.suites ()
