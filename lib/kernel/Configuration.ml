@@ -22,7 +22,7 @@ module Supervisor : sig
 end = struct
   open Component
 
-  type status = Stopped | Running of Thread.t
+  type status = Stopped | Started of Protocols.Handle.t
 
   type daemon = { entry_point: unit -> unit;
                   status: status }
@@ -40,10 +40,12 @@ end = struct
     (* TODO: move this to a process manager, which should be the same thing as the one mounted at \system\daemon *)
     (* This should just be an interface to that, rather than having any logic by itself *)
     match d.status with
-    | Running _ -> d
-    | Stopped -> { d with status = Running (Thread.create d.entry_point ()) }
+    | Started _ -> d
+    | Stopped -> { d with status = Started (Process.spawn d.entry_point) }
 
   let start ds = Ok (BatFingerTree.map run ds)
+
+  let release = BatFingerTree.iter (function { status = Started h; _ } -> Protocols.Handle.release h | { status = Stopped; _ } -> ())
 
   let rec supervisor ds =
     component
@@ -52,6 +54,7 @@ end = struct
       ~extends:BatFingerTree.empty
       ~mount
       ~start
+      ~release
       ds
   and mount ds (Daemon ds') =
     Ok (supervisor (BatFingerTree.append ds (BatFingerTree.map daemon_for ds')))
