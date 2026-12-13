@@ -126,7 +126,7 @@ end = struct
   open Component
 
   type extension = Drive: string * ((module Abstract.Storage.STORAGE with type configuration = 's) * 's) -> extension
-  type t = { root: Protocols.Handle.t; disconnects: (unit -> unit) list ref }
+  type t = { root: Protocols.Handle.t; disconnects: (unit -> unit) list }
   let provision = provides "root"
 
   let drive name m = Drive (name, m)
@@ -141,18 +141,17 @@ end = struct
 
   let release { root; disconnects } =
     Protocols.Handle.release root;
-    List.iter (fun disconnect -> disconnect ()) !disconnects
+    List.iter (fun disconnect -> disconnect ()) disconnects
 
   let rec mount ({ root; disconnects } as t) d =
     let open Utilities.Result in
     let* disconnect = attach root d in
-    disconnects := disconnect :: !disconnects; (* why is this mutable? *)
-    Ok (component ~provides:provision ~extends:BatFingerTree.empty ~mount ~release t)
+    Ok (component ~provides:provision ~extends:BatFingerTree.empty ~mount ~release { t with disconnects = disconnect :: disconnects })
 
   let make _ =
     let open Utilities.Result in
     let* root = Initialization.system () in
-    Ok (component ~provides:provision ~extends:BatFingerTree.empty ~mount ~release { root; disconnects = ref [] })
+    Ok (component ~provides:provision ~extends:BatFingerTree.empty ~mount ~release { root; disconnects = [] })
 end
 
 module Store (S : Abstract.Storage.STORAGE) (N : sig val name : string end) : COMPONENT_BUILDER = struct

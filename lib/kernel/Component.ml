@@ -90,19 +90,19 @@ let with_extensions_from : ('a, 'b) component -> (int, ext) BatMap.t -> ((int, e
       |> Result.ok)
     (Ok pending) extends
 
-let mount_entry : (int, ext) BatMap.t -> entry -> ((int, ext) BatMap.t * entry, Concepts.Condition.condition) result =
+let mount_entry : (int, ext) BatMap.t -> entry -> ((int, ext) BatMap.t * entry, Concepts.Condition.condition * entry) result =
   fun pending (Entry ({ provides = { id; _ }; _ } as c)) ->
   let open Utilities.Result in
   let exts, pending' = split_extensions id pending in
   let* c' =
     BatFingerTree.fold_left
       (fun acc ext ->
-        let* { mount; value;  _} = acc in
-        mount value ext)
+        let* ({ mount; value;  _} as c) = acc in
+        mount value ext |> Result.map_error (fun e -> e, Entry c))
       (Ok c)
       exts
   in
-  let* pending'' = with_extensions_from c' pending' in
+  let* pending'' = with_extensions_from c' pending' |> Result.map_error (fun e -> e, Entry c') in
   Ok (pending'', Entry c')
 
 let describe_extension (Extension e) =
@@ -113,25 +113,20 @@ let describe_entry (Entry c) =
     c.provides.name (Type.Id.uid c.provides.id)
     (c.extends |> BatFingerTree.map describe_extension |> (Fun.flip Utilities.FingerTree.join " "))
 
+let rec mount_sorted pending mounted unmounted =
+  match BatFingerTree.front unmounted with
+  | None when BatMap.is_empty pending -> Ok mounted
+  | None -> Error (Error.missing_provisions (BatMap.values pending |> BatEnum.map (fun (Ext (p, _)) -> p.name) |> BatFingerTree.of_enum), mounted)
+  | Some (rest, entry) ->
+     match mount_entry pending entry with
+     | Ok (pending', entry') -> mount_sorted pending' (BatFingerTree.snoc mounted entry') rest
+     | Error (e, partial) -> Error (e, BatFingerTree.append (BatFingerTree.snoc mounted partial) rest)
+
 let mount_all es =
-  let open Utilities.Result in
-  let* es' =
-    Graph.sort es
-    |> Result.map_error (function
-         | Graph.Cycle es -> Error.cyclical_extensions (BatFingerTree.to_list es |> List.map (fun (Entry { provides = { name; _ }; _ }) -> name))
-         | Graph.Duplicate (Entry { provides = { name; _ }; _ }) -> Error.duplicate_provision name)
-  in
-  let* pending, es'' = BatFingerTree.fold_left
-    (fun acc entry ->
-      let* pending, entries = acc in
-      let* pending', entry = mount_entry pending entry in
-      Ok (pending', BatFingerTree.snoc entries entry))
-    (Ok (BatMap.empty, BatFingerTree.empty)) es'
-  in
-  if BatMap.is_empty pending then
-    Ok es''
-  else
-    Error (Error.missing_provisions (BatMap.values pending |> BatEnum.map (fun (Ext (p, _)) -> p.name) |> BatFingerTree.of_enum))
+  match Graph.sort es with
+  | Error (Graph.Cycle es') -> Error (Error.cyclical_extensions (BatFingerTree.to_list es' |> List.map (fun (Entry { provides = { name; _ }; _ }) -> name)), es)
+  | Error (Graph.Duplicate (Entry { provides = { name; _ }; _ })) -> Error (Error.duplicate_provision name, es)
+  | Ok sorted -> mount_sorted BatMap.empty BatFingerTree.empty sorted
 
 let release_all = BatFingerTree.iter (fun (Entry { release; value; _ }) -> release value)
 
@@ -146,5 +141,5 @@ let rec start_all started pending =
 let instantiate : entry BatFingerTree.t -> (entry BatFingerTree.t, Concepts.Condition.condition) result =
   fun es ->
   match mount_all es with
-  | Error e -> release_all es; Error e
+  | Error (e, attached) -> release_all attached; Error e
   | Ok es' -> start_all BatFingerTree.empty es'
