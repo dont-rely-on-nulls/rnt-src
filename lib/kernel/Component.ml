@@ -7,8 +7,8 @@ module Error = struct
   let duplicate_provision name = condition "duplicate-provision" "Attempt to instantiate two components providing the same provision"
                                    ("provides" |=| Concepts.Value.String name)
 
-  let missing_provision name = condition "missing-provision" "Attempt to extend a provision no component provides"
-                                 ("extends" |=| Concepts.Value.String name)
+  let missing_provisions names = condition "missing-provision" "Attempt to extend a provision no component provides"
+                                   ("extends" |=| Concepts.Value.String (Utilities.FingerTree.join names ", "))
 
   let not_extensible name = condition "not-extensible" "Attempt to extend a non-extensible component"
                               ("provides" |=| Concepts.Value.String name)
@@ -57,75 +57,79 @@ module Graph = Utilities.Toposort (struct
   let dependencies (Entry { extends; _ }) =
     BatFingerTree.to_list extends
     |> List.map (fun (Extension { target = { id; _ }; _ }) -> Type.Id.uid id)
+
+  let describe = Int.to_string
 end)
 
-type ext = Ext: ('a * 'b) Type.Id.t * 'b BatFingerTree.t -> ext
+type ext = Ext: ('a, 'b) provision * 'b BatFingerTree.t -> ext
 
-let extensions_for : type a b. (a * b) Type.Id.t -> (int, ext) BatMap.t -> b BatFingerTree.t =
+let split_extensions : type a b. (a * b) Type.Id.t -> (int, ext) BatMap.t -> b BatFingerTree.t * ((int, ext) BatMap.t) =
   fun id pending ->
-  match BatMap.find_opt (Type.Id.uid id) pending with
-  | None -> BatFingerTree.empty
-  | Some (Ext (id', exts)) ->
-     let Type.Equal = Type.Id.provably_equal id id' |> Option.get in
-     exts
+  let uid = Type.Id.uid id in
+  match BatMap.find_opt uid pending with
+  | None -> BatFingerTree.empty, pending
+  | Some (Ext (p, exts)) ->
+     let Type.Equal = Type.Id.provably_equal id p.id |> Option.get in
+     exts, (BatMap.remove uid pending)
 
 let with_extensions_from : ('a, 'b) component -> (int, ext) BatMap.t -> ((int, ext) BatMap.t, Concepts.Condition.condition) result =
   fun { extends; value; _ } pending ->
   let open Utilities.Result in
   BatFingerTree.fold_left
-    (fun pending (Extension { target = { id; _ }; apply }) ->
+    (fun pending (Extension { target = ({ id; _ } as target); apply }) ->
       let* pending = pending in
       let* e = apply value in
       pending
       |> Utilities.Map.update (Type.Id.uid id)
         (fun ext ->
-          let (Ext (id', es)) = Option.value ~default:(Ext (id, BatFingerTree.empty)) ext in
-          let Type.Equal = Type.Id.provably_equal id id' |> Option.get in
-          Some (Ext (id', BatFingerTree.snoc es e)))
+          let (Ext (p, es)) = Option.value ~default:(Ext (target, BatFingerTree.empty)) ext in
+          let Type.Equal = Type.Id.provably_equal id p.id |> Option.get in
+          Some (Ext (p, BatFingerTree.snoc es e)))
       |> Result.ok)
     (Ok pending) extends
 
 let mount_entry : (int, ext) BatMap.t -> entry -> ((int, ext) BatMap.t * entry, Concepts.Condition.condition) result =
   fun pending (Entry ({ provides = { id; _ }; _ } as c)) ->
   let open Utilities.Result in
+  let exts, pending' = split_extensions id pending in
   let* c' =
     BatFingerTree.fold_left
       (fun acc ext ->
         let* { mount; value;  _} = acc in
         mount value ext)
       (Ok c)
-      (extensions_for id pending)
+      exts
   in
-  let* pending' = with_extensions_from c' pending in
-  Ok (pending', Entry c')
+  let* pending'' = with_extensions_from c' pending' in
+  Ok (pending'', Entry c')
 
-let check_targets es =
-  let provided = BatFingerTree.fold_left (fun s (Entry { provides = { id; _ }; _ }) -> BatSet.add (Type.Id.uid id) s) BatSet.empty es in
-  Utilities.FingerTree.foldm_left
-    (fun () (Entry { extends; _ }) ->
-      Utilities.FingerTree.foldm_left
-        (fun () (Extension { target = { id; name }; _ }) ->
-          if BatSet.mem (Type.Id.uid id) provided then Ok () else Error (Error.missing_provision name))
-        () extends)
-    () es
+let describe_extension (Extension e) =
+  Printf.sprintf "(extension :target (%s . %d))" e.target.name (Type.Id.uid e.target.id)
+
+let describe_entry (Entry c) =
+  Printf.sprintf "(component\n  :provides (%s . %d)\n  :extends (%s))"
+    c.provides.name (Type.Id.uid c.provides.id)
+    (c.extends |> BatFingerTree.map describe_extension |> (Fun.flip Utilities.FingerTree.join " "))
 
 let mount_all es =
   let open Utilities.Result in
-  let* () = check_targets es in
   let* es' =
     Graph.sort es
     |> Result.map_error (function
          | Graph.Cycle es -> Error.cyclical_extensions (BatFingerTree.to_list es |> List.map (fun (Entry { provides = { name; _ }; _ }) -> name))
          | Graph.Duplicate (Entry { provides = { name; _ }; _ }) -> Error.duplicate_provision name)
   in
-  let* _, es'' = BatFingerTree.fold_left
+  let* pending, es'' = BatFingerTree.fold_left
     (fun acc entry ->
       let* pending, entries = acc in
       let* pending', entry = mount_entry pending entry in
       Ok (pending', BatFingerTree.snoc entries entry))
     (Ok (BatMap.empty, BatFingerTree.empty)) es'
   in
-  Ok es''
+  if BatMap.is_empty pending then
+    Ok es''
+  else
+    Error (Error.missing_provisions (BatMap.values pending |> BatEnum.map (fun (Ext (p, _)) -> p.name) |> BatFingerTree.of_enum))
 
 let instantiate : entry BatFingerTree.t -> (entry BatFingerTree.t, Concepts.Condition.condition) result =
   fun es ->
