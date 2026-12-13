@@ -7,16 +7,21 @@ let load path =
   | exception Sexplib.Sexp.Parse_error { err_msg; _ } -> Error err_msg
   | exception Failure message -> Error message
 
+let shutdown = [Sys.sigint; Sys.sigterm]
+
 let start term =
   begin
     let open Utilities.Result in
     let* system = Kernel.Configuration.prepare term in
-    let* _ = Kernel.Component.instantiate system in
-    while true do               (* FIXME: once we have clocks, this should instead wait on a signal from \system\shutdown or something similar *)
-      Thread.yield ()
-    done
+    let* system = Kernel.Component.instantiate system in
+    (* TODO: once we have clocks, also wait on a signal from \system\shutdown or something similar *)
+    ignore (Thread.wait_signal shutdown);
+    Kernel.Component.release system;
+    Ok ()
   end
   |> Result.map_error Concepts.Condition.to_string_hum
+
+let () = ignore (Thread.sigmask Unix.SIG_BLOCK shutdown)
 
 let () =
   match Sys.argv with
