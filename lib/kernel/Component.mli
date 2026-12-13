@@ -23,6 +23,7 @@ type entry
 val entry : ('a, 'b) component -> entry
 
 val instantiate : entry BatFingerTree.t -> (entry BatFingerTree.t, Concepts.Condition.condition) result
+val release : entry BatFingerTree.t -> unit
 
 val describe_extension : 'a extension -> string
 val describe_entry : entry -> string

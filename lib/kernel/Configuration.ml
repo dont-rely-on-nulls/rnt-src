@@ -18,16 +18,16 @@ end
 module Supervisor : sig
   include COMPONENT_BUILDER
 
-  val daemon : (unit -> unit) BatFingerTree.t -> extension
+  val daemon : (stop:Unix.file_descr -> unit) BatFingerTree.t -> extension
 end = struct
   open Component
 
   type status = Stopped | Started of Protocols.Handle.t
 
-  type daemon = { entry_point: unit -> unit;
+  type daemon = { entry_point: stop:Unix.file_descr -> unit;
                   status: status }
 
-  type extension = Daemon: (unit -> unit) BatFingerTree.t -> extension
+  type extension = Daemon: (stop:Unix.file_descr -> unit) BatFingerTree.t -> extension
   type t = daemon BatFingerTree.t
 
   let daemon d = Daemon d
@@ -45,7 +45,16 @@ end = struct
 
   let start ds = Ok (BatFingerTree.map run ds)
 
-  let release = BatFingerTree.iter (function { status = Started h; _ } -> Protocols.Handle.release h | { status = Stopped; _ } -> ())
+  let stop d =
+    match d.status with
+    | Stopped -> d
+    | Started h ->
+       Protocols.Handle.releasing h (fun () ->
+           Protocols.Process.require h
+           |> Result.iter (fun p -> Protocols.Process.stop p; ignore (Protocols.Process.wait p)));
+       { d with status = Stopped }
+
+  let release = BatFingerTree.iter (fun d -> ignore (stop d))
 
   let rec supervisor ds =
     component
@@ -86,13 +95,13 @@ end = struct
 
   let close (Endpoint ((module T), e)) = T.close e
 
-  let listener_for (Endpoint ((module T), e)) () =
+  let listener_for (Endpoint ((module T), e)) ~stop =
     let module L = Listener.Make (T) in
     print_endline "Listening!";
     L.listen (fun _i o ->
         Printf.fprintf o "EHLO\n";
         Out_channel.flush o)
-      e
+      e ~until:stop
 
   let rec listener ls =
     component

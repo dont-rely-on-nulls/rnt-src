@@ -128,7 +128,7 @@ let mount_all es =
   | Error (Graph.Duplicate (Entry { provides = { name; _ }; _ })) -> Error (Error.duplicate_provision name, es)
   | Ok sorted -> mount_sorted BatMap.empty BatFingerTree.empty sorted
 
-let release_all = BatFingerTree.iter (fun (Entry { release; value; _ }) -> release value)
+let release = BatFingerTree.iter_right (fun (Entry { release; value; _ }) -> release value)
 
 let rec start_all started pending =
   match BatFingerTree.front pending with
@@ -136,10 +136,11 @@ let rec start_all started pending =
   | Some (rest, (Entry ({ start; value; _ } as c))) ->
      match start value with
      | Ok value' -> start_all (BatFingerTree.snoc started (Entry { c with value = value' })) rest
-     | Error e -> release_all (BatFingerTree.append started pending); Error e
+     | Error e -> release (BatFingerTree.append started pending); Error e
 
 let instantiate : entry BatFingerTree.t -> (entry BatFingerTree.t, Concepts.Condition.condition) result =
   fun es ->
   match mount_all es with
-  | Error (e, attached) -> release_all attached; Error e
+  | Error (e, attached) -> release attached; Error e
   | Ok es' -> start_all BatFingerTree.empty es'
+

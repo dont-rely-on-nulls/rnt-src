@@ -36,9 +36,13 @@ module Make (A : Abstract.Transport.ADDRESS) = struct
 
   let close = Unix.close
 
-  let accept fd =
-    let conn, _ = Unix.accept fd in
-    conn
+  let rec accept fd ~until =
+    match Unix.select [fd; until] [] [] (-1.) with
+    | exception Unix.Unix_error (Unix.EINTR, _, _) -> accept fd ~until
+    | readable, _, _ when List.mem until readable -> None
+    | _ ->
+       let conn, _ = Unix.accept fd in
+       Some conn
 
   let input = Unix.in_channel_of_descr
   let output = Unix.out_channel_of_descr
