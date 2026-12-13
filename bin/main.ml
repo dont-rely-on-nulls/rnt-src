@@ -8,7 +8,14 @@ let load path =
   | exception Failure message -> Error message
 
 let start term =
-  Result.bind (Kernel.Configuration.prepare term) Kernel.Component.instantiate
+  begin
+    let open Utilities.Result in
+    let* system = Kernel.Configuration.prepare term in
+    let* _ = Kernel.Component.instantiate system in
+    while true do               (* FIXME: once we have clocks, this should instead wait on a signal from \system\shutdown or something similar *)
+      Thread.yield ()
+    done
+  end
   |> Result.map_error Concepts.Condition.to_string_hum
 
 let () =
