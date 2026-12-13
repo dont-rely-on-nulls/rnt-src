@@ -15,22 +15,77 @@ module type COMPONENT_BUILDER = sig
   val make : Concepts.Configuration.dictionary -> ((t, extension) Component.component, Concepts.Condition.condition) result
 end
 
+module Supervisor : sig
+  include COMPONENT_BUILDER
+
+  val daemon : (unit -> unit) BatFingerTree.t -> extension
+end = struct
+  open Component
+
+  type daemon = { entry_point: unit -> unit;
+                  thread: Thread.t }
+                  [@@warning "-69"]
+
+  type extension = Daemon: (unit -> unit) BatFingerTree.t -> extension
+  type t = daemon BatFingerTree.t
+
+  let daemon d = Daemon d
+
+  let provision = provides "supervisor"
+
+  let daemon_for f =
+    (* TODO: move this to a process manager, which should be the same thing as the one mounted at \system\daemon *)
+    (* This should just be an interface to that, rather than having any logic by itself *)
+    let thread = Thread.create f () in
+    { entry_point = f; thread }
+
+  let rec supervisor ds =
+    component
+      ~provides:provision
+      (* TODO: extend the root with the daemons, at \system\daemon\<> *)
+      ~extends:BatFingerTree.empty
+      ~mount
+      ds
+  and mount ds (Daemon ds') =
+    Ok (supervisor (BatFingerTree.append ds (BatFingerTree.map daemon_for ds')))
+
+  let make _ =
+    Ok (supervisor BatFingerTree.empty)
+end
+
 module Listener : sig
   include COMPONENT_BUILDER
   val transport : ((module Abstract.Transport.TRANSPORT with type configuration = 'a) * 'a) -> extension
 end = struct
   open Component
 
+  type listener = unit -> unit
+
   type extension = Transport: ((module Abstract.Transport.TRANSPORT with type configuration = 't) * 't) -> extension
-  type t = extension BatFingerTree.t
+  type t = listener BatFingerTree.t
   let provision = provides "listener"
 
   let transport m = Transport m
 
-  let rec listener transports =
-    component ~provides:provision ~extends:BatFingerTree.empty
-      ~mount:(fun ts t -> Ok (listener (BatFingerTree.snoc ts t)))
-      transports
+  let listener_for (Transport ((module T), c)) () =
+    let module L = Listener.Make (T) in
+    print_endline "Listening!";
+    let t = T.create c in
+    L.listen (fun _i o ->
+        Printf.fprintf o "EHLO\n";
+        Out_channel.flush o)
+      t
+
+  let rec listener ls =
+    component
+      ~provides:provision
+      (* TODO: extend the root with the listeners, at \system\listener\<> *)
+      ~extends:(BatFingerTree.of_list [ extends Supervisor.provision (fun ls ->
+                                            Ok (Supervisor.daemon ls)) ])
+      ~mount
+      ls
+  and mount ts t =
+    Ok (listener (BatFingerTree.snoc ts (listener_for t)))
 
   let make _ = Ok (listener BatFingerTree.empty)
 end
@@ -74,7 +129,7 @@ end = struct
     let open Utilities.Result in
     let* conn = S.connect config in
     match I.drive root name conn with
-    | Ok () -> Ok (fun () -> S.disconnect conn)
+    | Ok () -> Ok (fun () -> S.disconnect conn) (* is this detaching the thing from the root? *)
     | Error e -> S.disconnect conn; Error e
 
   let release { root; disconnects } =
@@ -84,7 +139,7 @@ end = struct
   let rec mount ({ root; disconnects } as t) d =
     let open Utilities.Result in
     let* disconnect = attach root d in
-    disconnects := disconnect :: !disconnects;
+    disconnects := disconnect :: !disconnects; (* why is this mutable? *)
     Ok (component ~provides:provision ~extends:BatFingerTree.empty ~mount ~release t)
 
   let make _ =
@@ -138,7 +193,8 @@ let make_prelude () =
   let* supervisor = Supervisor.make empty in
   Ok (BatFingerTree.of_list
         [ Component.entry listener;
-          Component.entry root ])
+          Component.entry root;
+          Component.entry supervisor ])
 
 let prepare t =
   let open Utilities.Result in
