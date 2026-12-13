@@ -23,6 +23,7 @@ type ('a, 'b) component =
   { provides: ('a, 'b) provision;
     extends: 'a extension BatFingerTree.t;
     value: 'a;
+    start: 'a -> ('a, Concepts.Condition.condition) result;
     release: 'a -> unit;
     mount: 'a -> 'b -> (('a, 'b) component, Concepts.Condition.condition) result;
     unmount: 'a -> 'b -> (('a, 'b) component, Concepts.Condition.condition) result
@@ -34,12 +35,13 @@ and 'a extension =
 
 let extends target apply = Extension ({ target; apply })
 
-let component ~provides ~extends ?mount ?unmount ?(release = ignore) value =
+let component ~provides ~extends ?mount ?unmount ?(start = Result.ok) ?(release = ignore) value =
   let non_extensible _ _ = Error (Error.not_extensible provides.name) in
   { provides;
     extends;
     mount = Option.value ~default:non_extensible mount;
     unmount = Option.value ~default:non_extensible unmount;
+    start;
     release;
     value }
 
@@ -131,8 +133,18 @@ let mount_all es =
   else
     Error (Error.missing_provisions (BatMap.values pending |> BatEnum.map (fun (Ext (p, _)) -> p.name) |> BatFingerTree.of_enum))
 
+let release_all = BatFingerTree.iter (fun (Entry { release; value; _ }) -> release value)
+
+let rec start_all started pending =
+  match BatFingerTree.front pending with
+  | None -> Ok started
+  | Some (rest, (Entry ({ start; value; _ } as c))) ->
+     match start value with
+     | Ok value' -> start_all (BatFingerTree.snoc started (Entry { c with value = value' })) rest
+     | Error e -> release_all (BatFingerTree.append started pending); Error e
+
 let instantiate : entry BatFingerTree.t -> (entry BatFingerTree.t, Concepts.Condition.condition) result =
   fun es ->
-  let result = mount_all es in
-  if Result.is_error result then BatFingerTree.iter (fun (Entry { release; value; _ }) -> release value) es;
-  result
+  match mount_all es with
+  | Error e -> release_all es; Error e
+  | Ok es' -> start_all BatFingerTree.empty es'

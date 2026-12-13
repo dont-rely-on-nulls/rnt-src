@@ -22,9 +22,10 @@ module Supervisor : sig
 end = struct
   open Component
 
+  type status = Stopped | Running of Thread.t
+
   type daemon = { entry_point: unit -> unit;
-                  thread: Thread.t }
-                  [@@warning "-69"]
+                  status: status }
 
   type extension = Daemon: (unit -> unit) BatFingerTree.t -> extension
   type t = daemon BatFingerTree.t
@@ -33,11 +34,16 @@ end = struct
 
   let provision = provides "supervisor"
 
-  let daemon_for f =
+  let daemon_for f = { entry_point = f; status = Stopped }
+
+  let run d =
     (* TODO: move this to a process manager, which should be the same thing as the one mounted at \system\daemon *)
     (* This should just be an interface to that, rather than having any logic by itself *)
-    let thread = Thread.create f () in
-    { entry_point = f; thread }
+    match d.status with
+    | Running _ -> d
+    | Stopped -> { d with status = Running (Thread.create d.entry_point ()) }
+
+  let start ds = Ok (BatFingerTree.map run ds)
 
   let rec supervisor ds =
     component
@@ -45,6 +51,7 @@ end = struct
       (* TODO: extend the root with the daemons, at \system\daemon\<> *)
       ~extends:BatFingerTree.empty
       ~mount
+      ~start
       ds
   and mount ds (Daemon ds') =
     Ok (supervisor (BatFingerTree.append ds (BatFingerTree.map daemon_for ds')))
