@@ -66,33 +66,42 @@ module Listener : sig
 end = struct
   open Component
 
-  type listener = unit -> unit
+  type endpoint = Endpoint: ((module Abstract.Transport.TRANSPORT with type t = 'e) * 'e) -> endpoint
 
   type extension = Transport: ((module Abstract.Transport.TRANSPORT with type configuration = 't) * 't) -> extension
-  type t = listener BatFingerTree.t
+  type t = endpoint BatFingerTree.t
   let provision = provides "listener"
 
   let transport m = Transport m
 
-  let listener_for (Transport ((module T), c)) () =
+  let open_endpoint (Transport ((module T), c)) =
+    let open Utilities.Result in
+    let* e = T.create c in
+    match T.listen e with
+    | Ok () -> Ok (Endpoint ((module T), e))
+    | Error err -> T.close e; Error err
+
+  let close (Endpoint ((module T), e)) = T.close e
+
+  let listener_for (Endpoint ((module T), e)) () =
     let module L = Listener.Make (T) in
     print_endline "Listening!";
-    let t = T.create c in
     L.listen (fun _i o ->
         Printf.fprintf o "EHLO\n";
         Out_channel.flush o)
-      t
+      e
 
   let rec listener ls =
     component
       ~provides:provision
       (* TODO: extend the root with the listeners, at \system\listener\<> *)
-      ~extends:(BatFingerTree.of_list [ extends Supervisor.provision (fun ls ->
-                                            Ok (Supervisor.daemon ls)) ])
+      ~extends:(BatFingerTree.of_list [ extends Supervisor.provision (fun es ->
+                                            Ok (Supervisor.daemon (BatFingerTree.map listener_for es))) ])
       ~mount
+      ~release:(BatFingerTree.iter close)
       ls
-  and mount ts t =
-    Ok (listener (BatFingerTree.snoc ts (listener_for t)))
+  and mount es t =
+    open_endpoint t |> Result.map (fun e -> listener (BatFingerTree.snoc es e))
 
   let make _ = Ok (listener BatFingerTree.empty)
 end

@@ -6,8 +6,9 @@ module type TRANSPORT = sig
   type t
   type connection
 
-  val create : configuration -> t
-  val listen : t -> unit
+  val create : configuration -> (t, Concepts.Condition.condition) result
+  val listen : t -> (unit, Concepts.Condition.condition) result
+  val close : t -> unit
   val accept : t -> connection
   val input : connection -> in_channel
   val output : connection -> out_channel

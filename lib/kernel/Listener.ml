@@ -4,7 +4,6 @@ module Make (T : Abstract.Transport.TRANSPORT) = struct
     Fun.protect ~finally:(fun () -> close_out_noerr o) (fun () -> handler (T.input connection) o)
 
   let listen handler t =
-    T.listen t;
     let rec loop () =
       serve handler (T.accept t);
       loop ()
