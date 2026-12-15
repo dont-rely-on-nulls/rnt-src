@@ -1,3 +1,5 @@
+open Object_system
+
 class type implementation = object
   method list : (string BatFingerTree.t, Concepts.Condition.condition) result
   method find : string -> (Handle.t option, Concepts.Condition.condition) result

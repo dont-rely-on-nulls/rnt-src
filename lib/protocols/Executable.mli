@@ -1,3 +1,5 @@
+open Object_system
+
 type t
 
 (** [within] is the directory the program's paths resolve against: the

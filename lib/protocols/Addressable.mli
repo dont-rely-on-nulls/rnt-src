@@ -1,3 +1,5 @@
+open Object_system
+
 type t
 
 class type implementation = object

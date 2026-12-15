@@ -1,3 +1,5 @@
+open Object_system
+
 type t
 type violations = (string * Concepts.Tuple.t) list
 

@@ -1,3 +1,5 @@
+open Object_system
+
 type state = {snapshot: Concepts.Hash.hash}
 
 class type implementation = object

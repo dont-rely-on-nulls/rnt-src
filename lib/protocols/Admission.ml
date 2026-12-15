@@ -1,3 +1,5 @@
+open Object_system
+
 type violations = (string * Concepts.Tuple.t) list
 
 class type implementation = object

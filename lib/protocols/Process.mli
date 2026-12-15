@@ -1,3 +1,5 @@
+open Object_system
+
 (** how a process's program ended *)
 type outcome = Returned | Failed of Concepts.Condition.condition
 

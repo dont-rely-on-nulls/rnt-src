@@ -1,3 +1,5 @@
+open Object_system
+
 type multigroup_description = string BatMap.String.t
 type origin = {source: string list; attribute: string}
 type attribute_description = {domain: string; provenance: origin list}

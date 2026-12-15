@@ -124,8 +124,6 @@ module type GRAPH = sig
   val compare : key -> key -> int
   val key : node -> key
   val dependencies : node -> key list
-
-  val describe : key -> string
 end
 
 module Toposort (G : GRAPH) = struct
@@ -167,12 +165,12 @@ module Toposort (G : GRAPH) = struct
     in
     visit (pending (fun n -> n = 0) degrees BatFingerTree.empty) degrees BatFingerTree.empty
 
-  let describe graph =
+  let describe ~key graph =
     FingerTree.join
       (BatFingerTree.map (fun node ->
            Printf.sprintf "(%s . (%s))"
-             (G.describe (G.key node))
-             (String.concat " " (Stdlib.List.map G.describe (G.dependencies node))))
+             (key (G.key node))
+             (String.concat " " (Stdlib.List.map key (G.dependencies node))))
          graph)
       "\n "
     |> Printf.sprintf "(%s)"

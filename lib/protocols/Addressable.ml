@@ -1,3 +1,5 @@
+open Object_system
+
 class type implementation = object
   method address : Concepts.Hash.hash
 end

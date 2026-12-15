@@ -1,3 +1,5 @@
+open Object_system
+
 type batch = {tuples: Concepts.Tuple.t BatFingerTree.t; exhausted: bool}
 type t
 

@@ -1,3 +1,5 @@
+open Object_system
+
 type t
 
 (* TODO: For now the description is completely detached from actual

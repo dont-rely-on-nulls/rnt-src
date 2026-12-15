@@ -1,5 +1,7 @@
+open Object_system
+
 let mixture ps =
-  Protocols.Handle.make
+  Handle.make
   @@ object
        inherit Lifecycle.null
        inherit Identity.of_id (* Should we allow the user to override this? *)
@@ -22,8 +24,8 @@ module Error = struct
 end
 
 module Addressable = struct
-  module OfTree (S : Abstract.Storage.STORAGE) (K : Merkle.KEY) = struct
-    module Tree = Merkle.Make (S) (K)
+  module OfTree (S : Abstract.Storage.STORAGE) (K : Persistence.Merkle.KEY) = struct
+    module Tree = Persistence.Merkle.Make (S) (K)
 
     let make ~node =
       Protocols.Addressable.make
@@ -59,9 +61,9 @@ module Associative = struct
         Ok (fun _ -> Ok addr)
     | None -> admit key h
 
-  module OfTree (S : Abstract.Storage.STORAGE) (K : Merkle.KEY with type t = string) = struct
-    module Tree = Merkle.Make (S) (K)
-    module SI = Storage.Make (S)
+  module OfTree (S : Abstract.Storage.STORAGE) (K : Persistence.Merkle.KEY with type t = string) = struct
+    module Tree = Persistence.Merkle.Make (S) (K)
+    module SI = Persistence.Storage.Make (S)
 
     let make ~admit ~storage ~constructor ~node =
       Protocols.Associative.make
@@ -100,11 +102,11 @@ module Directory = struct
 
   module OfTree
       (S : Abstract.Storage.STORAGE)
-      (K : Merkle.KEY with type t = string)
-      (V : Merkle.VALUE) =
+      (K : Persistence.Merkle.KEY with type t = string)
+      (V : Persistence.Merkle.VALUE) =
   struct
-    module Tree = Merkle.Interface (S) (K) (V)
-    module SI = Storage.Make (S)
+    module Tree = Persistence.Merkle.Interface (S) (K) (V)
+    module SI = Persistence.Storage.Make (S)
 
     let make ~storage ~constructor ~node =
       Protocols.Directory.make

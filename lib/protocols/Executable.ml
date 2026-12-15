@@ -1,3 +1,5 @@
+open Object_system
+
 class type implementation = object
   method invoke :
     Handle.t list -> within:Handle.t -> (Handle.t, Concepts.Condition.condition) result

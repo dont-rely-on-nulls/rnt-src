@@ -1,3 +1,5 @@
+open Object_system
+
 module Error = struct
   open Concepts.Condition
 

@@ -1,3 +1,5 @@
+open Object_system
+
 type kind = ..
 
 class type implementation = object

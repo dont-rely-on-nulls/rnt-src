@@ -1,3 +1,5 @@
+open Object_system
+
 class type implementation = object
   method update :
     string -> Handle.t option -> Handle.t option -> (bool, Concepts.Condition.condition) result

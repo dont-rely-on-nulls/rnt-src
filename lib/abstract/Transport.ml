@@ -9,7 +9,6 @@ module type TRANSPORT = sig
   val create : configuration -> (t, Concepts.Condition.condition) result
   val listen : t -> (unit, Concepts.Condition.condition) result
   val close : t -> unit
-  val accept : t -> until:Unix.file_descr -> connection option
-  val input : connection -> in_channel
-  val output : connection -> out_channel
+  val accept : t -> until:Stop.t -> connection option
+  val with_channels : connection -> (in_channel -> out_channel -> 'a) -> 'a
 end

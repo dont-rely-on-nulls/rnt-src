@@ -1,3 +1,5 @@
+open Object_system
+
 type outcome = Returned | Failed of Concepts.Condition.condition
 type state = Running | Exited of outcome
 
