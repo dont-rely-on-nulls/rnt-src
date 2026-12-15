@@ -12,9 +12,8 @@ let rec wait fds timeout =
   | ready, _, _ -> ready
   | exception Unix.Unix_error (Unix.EINTR, _, _) -> wait fds timeout
 
-let token {token=stop; _} =
-  Abstract.Stop.{
-    requested = (fun () -> wait [stop] 0. <> []);
-    await = (fun () -> ignore (wait [stop] (-1.)));
-    readable = (fun fd -> not (List.mem stop (wait [stop; fd] (-1.))));
-  }
+let token {token= stop; _} =
+  Abstract.Stop.
+    { requested= (fun () -> wait [stop] 0. <> []);
+      await= (fun () -> ignore (wait [stop] (-1.)));
+      readable= (fun fd -> not (List.mem stop (wait [stop; fd] (-1.)))) }

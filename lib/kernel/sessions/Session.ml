@@ -24,8 +24,7 @@ class spaces =
       Option.iter Handle.release (swap ())
 
     method private vacate =
-      Atomic.exchange spaces BatMap.String.empty
-      |> BatMap.String.iter (fun _ -> Handle.release)
+      Atomic.exchange spaces BatMap.String.empty |> BatMap.String.iter (fun _ -> Handle.release)
   end
 
 class ephemeral =
@@ -41,9 +40,7 @@ class ephemeral =
     method list : (string BatFingerTree.t, Concepts.Condition.condition) result =
       Ok BatFingerTree.empty
 
-    method find (_ : string) : (Handle.t option, Concepts.Condition.condition) result =
-      Ok None
-
+    method find (_ : string) : (Handle.t option, Concepts.Condition.condition) result = Ok None
     method protocols = Protocols.[Directory.make self; Session.make self]
     method destroy = self#vacate
   end

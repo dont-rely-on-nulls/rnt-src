@@ -31,19 +31,14 @@ val of_root :
   home ->
   (Handle.t, Concepts.Condition.condition) result
 
-val require :
-  Handle.t ->
-  (implementation Handle.interface, Concepts.Condition.condition) result
-
+val require : Handle.t -> (implementation Handle.interface, Concepts.Condition.condition) result
 val branch : implementation Handle.interface -> Handle.t
 val home : implementation Handle.interface -> home
 
 val previous :
-  implementation Handle.interface ->
-  (Handle.t option, Concepts.Condition.condition) result
+  implementation Handle.interface -> (Handle.t option, Concepts.Condition.condition) result
 
-val catalog :
-  implementation Handle.interface -> (string list, Concepts.Condition.condition) result
+val catalog : implementation Handle.interface -> (string list, Concepts.Condition.condition) result
 
 (** \multigroup\[m]\schema\[s]\relation, from a branch state. *)
 val relations : home -> Naming.Path.t

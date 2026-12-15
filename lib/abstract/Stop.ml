@@ -1,9 +1,5 @@
 (** A borrowed stop signal valid for the duration of a process entry point. *)
-type t = {
-  requested: unit -> bool;
-  await: unit -> unit;
-  readable: Unix.file_descr -> bool;
-}
+type t = {requested: unit -> bool; await: unit -> unit; readable: Unix.file_descr -> bool}
 
 module type SOURCE = sig
   type source

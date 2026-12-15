@@ -54,12 +54,10 @@ class program ?root image =
       with_evaluator root image.evaluator (fun evaluator ->
           Protocols.Evaluator.eval evaluator image.kind inputs ~within )
 
-    method protocols : Handle.protocol list =
-      [Program image; Protocols.Executable.make self]
+    method protocols : Handle.protocol list = [Program image; Protocols.Executable.make self]
   end
 
-let make ?root ~evaluator ~source kind =
-  new program ?root {evaluator; kind; source} |> Handle.make
+let make ?root ~evaluator ~source kind = new program ?root {evaluator; kind; source} |> Handle.make
 
 let load root ~evaluator ~source =
   with_evaluator root evaluator (fun found ->

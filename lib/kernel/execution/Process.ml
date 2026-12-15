@@ -5,8 +5,8 @@ module Error = struct
 
   let failed e backtrace =
     condition "process-failed" "The process's program raised an exception"
-      ("exception" |=| Concepts.Value.String (Printexc.to_string e)
-       & "backtrace" |=| Concepts.Value.String (Printexc.raw_backtrace_to_string backtrace))
+      ( "exception" |=| Concepts.Value.String (Printexc.to_string e)
+      & "backtrace" |=| Concepts.Value.String (Printexc.raw_backtrace_to_string backtrace) )
 end
 
 class process thread request_stop (exit : Protocols.Process.outcome option Atomic.t) =
@@ -19,15 +19,15 @@ class process thread request_stop (exit : Protocols.Process.outcome option Atomi
     method stop = request_stop ()
 
     method state : Protocols.Process.state =
-      match Atomic.get exit with
-      | None -> Running
-      | Some outcome -> Exited outcome
+      match Atomic.get exit with None -> Running | Some outcome -> Exited outcome
 
     method wait =
       Thread.join thread;
       match Atomic.get exit with
       | Some outcome -> outcome
-      | None -> invalid_arg (Printf.sprintf "Process.wait: thread %d ended without an outcome" (Thread.id thread))
+      | None ->
+          invalid_arg
+            (Printf.sprintf "Process.wait: thread %d ended without an outcome" (Thread.id thread))
   end
 
 module Make (Stop : Abstract.Stop.SOURCE) = struct
@@ -44,7 +44,9 @@ module Make (Stop : Abstract.Stop.SOURCE) = struct
       Stop.release signal; Atomic.set exit (Some outcome)
     in
     let thread =
-      match Thread.create run () with thread -> thread | exception e -> Stop.release signal; raise e
+      match Thread.create run () with
+      | thread -> thread
+      | exception e -> Stop.release signal; raise e
     in
     Handle.make (new process thread (fun () -> Stop.request signal) exit)
 

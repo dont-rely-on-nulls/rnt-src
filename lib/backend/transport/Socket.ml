@@ -3,12 +3,13 @@ module Error = struct
 
   let describe = function
     | Unix.ADDR_UNIX path -> path
-    | Unix.ADDR_INET (address, port) -> Printf.sprintf "%s:%d" (Unix.string_of_inet_addr address) port
+    | Unix.ADDR_INET (address, port) ->
+        Printf.sprintf "%s:%d" (Unix.string_of_inet_addr address) port
 
   let unavailable sockaddr error =
     condition "endpoint-unavailable" "Could not open the endpoint"
-      ("endpoint" |=| Concepts.Value.String (describe sockaddr)
-       & "error" |=| Concepts.Value.String (Unix.error_message error))
+      ( "endpoint" |=| Concepts.Value.String (describe sockaddr)
+      & "error" |=| Concepts.Value.String (Unix.error_message error) )
 end
 
 module Make (A : Abstract.Transport.ADDRESS) = struct
@@ -21,19 +22,22 @@ module Make (A : Abstract.Transport.ADDRESS) = struct
   let create sockaddr =
     match Unix.socket ~cloexec:true (Unix.domain_of_sockaddr sockaddr) Unix.SOCK_STREAM 0 with
     | exception Unix.Unix_error (error, _, _) -> Error (Error.unavailable sockaddr error)
-    | socket ->
-       match
-         Unix.set_nonblock socket;
-         Unix.setsockopt socket Unix.SO_REUSEADDR true;
-         Unix.bind socket sockaddr
-       with
-       | () -> Ok socket
-       | exception Unix.Unix_error (error, _, _) -> Unix.close socket; Error (Error.unavailable sockaddr error)
+    | socket -> (
+      match
+        Unix.set_nonblock socket;
+        Unix.setsockopt socket Unix.SO_REUSEADDR true;
+        Unix.bind socket sockaddr
+      with
+      | () -> Ok socket
+      | exception Unix.Unix_error (error, _, _) ->
+          Unix.close socket;
+          Error (Error.unavailable sockaddr error) )
 
   let listen fd =
     match Unix.listen fd 5 with
     | () -> Ok ()
-    | exception Unix.Unix_error (error, _, _) -> Error (Error.unavailable (Unix.getsockname fd) error)
+    | exception Unix.Unix_error (error, _, _) ->
+        Error (Error.unavailable (Unix.getsockname fd) error)
 
   let close = Unix.close
 

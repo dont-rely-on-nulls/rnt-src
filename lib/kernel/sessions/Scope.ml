@@ -103,7 +103,9 @@ let heads drive = Naming.Path.("system" @/ drive @/ "branch" @/ this)
 
 let of_root root ~drive ~branch home =
   let open Utilities.Result in
-  let* state = Naming.Path.lookup root Naming.Path.("system" @/ drive @/ "branch" @/ branch @/ this) in
+  let* state =
+    Naming.Path.lookup root Naming.Path.("system" @/ drive @/ "branch" @/ branch @/ this)
+  in
   Ok (make state home)
 
 let branch i = Handle.invoke i (fun o -> o#branch)
@@ -152,7 +154,9 @@ let publish ?(denials = []) root ~drive ~branch ~home bindings =
   let changes = changes @ denied in
   if List.is_empty changes then Ok ()
   else
-    let* state = Naming.Path.lookup root Naming.Path.("system" @/ drive @/ "branch" @/ branch @/ this) in
+    let* state =
+      Naming.Path.lookup root Naming.Path.("system" @/ drive @/ "branch" @/ branch @/ this)
+    in
     let* next = Naming.Path.assoc_all state changes in
     let* landed = Naming.Path.update root (heads drive) branch (Some state) (Some next) in
     if landed then Ok () else Error (Error.moved branch)

@@ -4,13 +4,14 @@ val provides : string -> ('a, 'b) provision
 
 type 'a extension
 
-val extends : ('c, 'd) provision -> ('a -> ('d, Concepts.Condition.condition) result) -> 'a extension
+val extends :
+  ('c, 'd) provision -> ('a -> ('d, Concepts.Condition.condition) result) -> 'a extension
 
 type ('a, 'b) component
 
 val component :
   provides:('a, 'b) provision ->
-  extends: 'a extension BatFingerTree.t ->
+  extends:'a extension BatFingerTree.t ->
   ?mount:('a -> 'b -> (('a, 'b) component, Concepts.Condition.condition) result) ->
   ?start:('a -> (unit -> unit, Concepts.Condition.condition) result) ->
   ?release:('a -> unit) ->

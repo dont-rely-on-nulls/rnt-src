@@ -226,9 +226,7 @@ module Make (S : Abstract.Storage.STORAGE) = struct
               let* _ = SI.store_blob tx (encode multigroup') in
               trees tx multigroup' )
         in
-        new multigroup ?bind storage multigroup' schemas' denials'
-        |> Handle.make
-        |> Result.ok
+        new multigroup ?bind storage multigroup' schemas' denials' |> Handle.make |> Result.ok
 
       method check =
         let open Utilities.Result in

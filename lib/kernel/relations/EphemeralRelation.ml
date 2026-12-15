@@ -109,8 +109,7 @@ class ephemeral_relation ?program ?decide description value modes enumerate inpu
   end
 
 let instantiate ?(inputs = []) ?program ?decide ~modes description value enumerate =
-  new ephemeral_relation ?program ?decide description value modes enumerate inputs
-  |> Handle.make
+  new ephemeral_relation ?program ?decide description value modes enumerate inputs |> Handle.make
 
 let literal description tuples =
   instantiate description
@@ -140,8 +139,7 @@ let enumerate_owned relation =
            end )
 
 let asking f relation =
-  Handle.releasing relation (fun () ->
-      Result.bind (Protocols.Relation.require relation) f )
+  Handle.releasing relation (fun () -> Result.bind (Protocols.Relation.require relation) f)
 
 let generated ?program ?within name description value =
   let invoking f () =
@@ -158,9 +156,7 @@ let generated ?program ?within name description value =
     description value (invoking enumerate_owned)
 
 let of_program ?within description program =
-  generated ~program ?within
-    (Handle.to_string program)
-    description (temporary description)
+  generated ~program ?within (Handle.to_string program) description (temporary description)
 
 module Make (S : Abstract.Storage.STORAGE) = struct
   module SI = Persistence.Storage.Make (S)

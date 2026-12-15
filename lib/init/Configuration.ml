@@ -1,8 +1,10 @@
 module Error = struct
   open Concepts.Condition
 
-  let unknown_module name = condition "unknown-module" "The configuration specifies a module that is not known to the system"
-                              ("name" |=| Concepts.Value.String name)
+  let unknown_module name =
+    condition "unknown-module"
+      "The configuration specifies a module that is not known to the system"
+      ("name" |=| Concepts.Value.String name)
 end
 
 module Process = Kernel.Execution.Process.Make (Backend.UnixStop)

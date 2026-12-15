@@ -61,7 +61,8 @@ module Associative = struct
         Ok (fun _ -> Ok addr)
     | None -> admit key h
 
-  module OfTree (S : Abstract.Storage.STORAGE) (K : Persistence.Merkle.KEY with type t = string) = struct
+  module OfTree (S : Abstract.Storage.STORAGE) (K : Persistence.Merkle.KEY with type t = string) =
+  struct
     module Tree = Persistence.Merkle.Make (S) (K)
     module SI = Persistence.Storage.Make (S)
 

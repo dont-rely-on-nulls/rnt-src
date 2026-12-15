@@ -238,9 +238,7 @@ let rec execute plan =
       Ok (derive relation description modes (project description))
   | Where (plan, binding) ->
       let* relation =
-        match plan with
-        | Base relation -> Ok (Handle.move relation)
-        | plan -> execute plan
+        match plan with Base relation -> Ok (Handle.move relation) | plan -> execute plan
       in
       Ok
         (derive
@@ -266,4 +264,6 @@ class evaluator =
   end
 
 let make () = new evaluator |> Handle.make
-let program ?root term = Kernel.Execution.Program.make ?root ~evaluator:name ~source:(encode term) (Fol term)
+
+let program ?root term =
+  Kernel.Execution.Program.make ?root ~evaluator:name ~source:(encode term) (Fol term)

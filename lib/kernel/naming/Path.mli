@@ -10,8 +10,7 @@ val to_string : t -> string
 val lookup : Handle.t -> t -> (Handle.t, Concepts.Condition.condition) result
 
 (** what [path] reaches, or [None] when some part of it is not there. *)
-val find :
-  Handle.t -> t -> (Handle.t option, Concepts.Condition.condition) result
+val find : Handle.t -> t -> (Handle.t option, Concepts.Condition.condition) result
 
 val update :
   Handle.t ->
@@ -24,20 +23,14 @@ val update :
 (** [assoc handle path key value] derives [handle] with [key] under
     [path] bound to [value], or unbound when [None]. *)
 val assoc :
-  Handle.t ->
-  t ->
-  string ->
-  Handle.t option ->
-  (Handle.t, Concepts.Condition.condition) result
+  Handle.t -> t -> string -> Handle.t option -> (Handle.t, Concepts.Condition.condition) result
 
 (** every change of [assoc] at once: each object on the way is derived
     once, so the changes to a branch land as one successor state. An
     object on the way that is not there yet is handed to its parent as a
     directory of what the changes put in it. *)
 val assoc_all :
-  Handle.t ->
-  (t * string * Handle.t option) list ->
-  (Handle.t, Concepts.Condition.condition) result
+  Handle.t -> (t * string * Handle.t option) list -> (Handle.t, Concepts.Condition.condition) result
 
 (** the paths, relative to [a] and [b], that differ between them. Equal
     addresses are not descended, so this costs what changed. Every child

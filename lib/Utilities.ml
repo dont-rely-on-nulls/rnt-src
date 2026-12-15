@@ -112,9 +112,7 @@ end
 
 module Map = struct
   let update k f m =
-    match f (BatMap.find_opt k m) with
-    | Some v -> BatMap.add k v m
-    | None -> BatMap.remove k m
+    match f (BatMap.find_opt k m) with Some v -> BatMap.add k v m | None -> BatMap.remove k m
 end
 
 module type GRAPH = sig
@@ -139,20 +137,22 @@ module Toposort (G : GRAPH) = struct
     let open Result in
     let* graph =
       FingerTree.foldm_left
-        (fun graph n -> if Map.mem (G.key n) graph then Error (Duplicate n) else Ok (Map.add (G.key n) n graph))
+        (fun graph n ->
+          if Map.mem (G.key n) graph then Error (Duplicate n) else Ok (Map.add (G.key n) n graph) )
         Map.empty nodes
     in
     let dependencies n = Stdlib.List.filter (fun k -> Map.mem k graph) (G.dependencies n) in
     let degrees =
       Map.fold
-        (fun _ n degrees -> Stdlib.List.fold_left (fun d k -> Map.modify k succ d) degrees (dependencies n))
+        (fun _ n degrees ->
+          Stdlib.List.fold_left (fun d k -> Map.modify k succ d) degrees (dependencies n) )
         graph
         (Map.map (fun _ -> 0) graph)
     in
     let pending d = Map.fold (fun k n ks -> if d n then BatFingerTree.snoc ks k else ks) in
     let release (ready, degrees) k =
       let n = Map.find k degrees - 1 in
-      ((if n = 0 then BatFingerTree.snoc ready k else ready), Map.add k n degrees)
+      (if n = 0 then BatFingerTree.snoc ready k else ready), Map.add k n degrees
     in
     let rec visit ready degrees sorted =
       match BatFingerTree.front ready with
@@ -161,17 +161,22 @@ module Toposort (G : GRAPH) = struct
           let ready, degrees = Stdlib.List.fold_left release (rest, degrees) (dependencies n) in
           visit ready degrees (BatFingerTree.snoc sorted n)
       | None when BatFingerTree.size sorted = Map.cardinal graph -> Ok sorted
-      | None -> Error (Cycle (pending (fun n -> n > 0) degrees BatFingerTree.empty |> BatFingerTree.map (fun k -> Map.find k graph)))
+      | None ->
+          Error
+            (Cycle
+               ( pending (fun n -> n > 0) degrees BatFingerTree.empty
+               |> BatFingerTree.map (fun k -> Map.find k graph) ) )
     in
     visit (pending (fun n -> n = 0) degrees BatFingerTree.empty) degrees BatFingerTree.empty
 
   let describe ~key graph =
     FingerTree.join
-      (BatFingerTree.map (fun node ->
+      (BatFingerTree.map
+         (fun node ->
            Printf.sprintf "(%s . (%s))"
              (key (G.key node))
-             (String.concat " " (Stdlib.List.map key (G.dependencies node))))
-         graph)
+             (String.concat " " (Stdlib.List.map key (G.dependencies node))) )
+         graph )
       "\n "
     |> Printf.sprintf "(%s)"
 end

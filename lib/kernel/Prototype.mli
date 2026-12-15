@@ -1,8 +1,6 @@
 open Object_system
 
-val mixture_of :
-  'a -> (('a -> Handle.t) -> 'a -> Handle.protocol list) -> Handle.t
-
+val mixture_of : 'a -> (('a -> Handle.t) -> 'a -> Handle.protocol list) -> Handle.t
 val mixture : Handle.protocol list -> Handle.t
 
 module Directory : sig
@@ -28,9 +26,7 @@ end
 
 module Associative : sig
   val of_properties :
-    ( string
-    * (Handle.t option -> (Handle.t, Concepts.Condition.condition) result) )
-    list ->
+    (string * (Handle.t option -> (Handle.t, Concepts.Condition.condition) result)) list ->
     Handle.protocol
 
   val update_only :
@@ -49,15 +45,14 @@ module Associative : sig
     Handle.t ->
     ('tx admission, Concepts.Condition.condition) result
 
-  module OfTree (S : Abstract.Storage.STORAGE) (K : Persistence.Merkle.KEY with type t = string) : sig
+  module OfTree
+      (S : Abstract.Storage.STORAGE)
+      (K : Persistence.Merkle.KEY with type t = string) : sig
     module Tree : module type of Persistence.Merkle.Make (S) (K)
 
     (** a value bound under a key is stored as its [admission]. *)
     val make :
-      admit:
-        (string ->
-        Handle.t ->
-        (S.transaction admission, Concepts.Condition.condition) result ) ->
+      admit:(string -> Handle.t -> (S.transaction admission, Concepts.Condition.condition) result) ->
       storage:S.connection ->
       constructor:(Tree.node -> (Handle.t, Concepts.Condition.condition) result) ->
       node:Tree.node ->
