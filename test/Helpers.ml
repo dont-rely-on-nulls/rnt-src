@@ -53,8 +53,8 @@ module Storage = struct
   end
 
   module Make (S : Abstract.Storage.STORAGE) (C : CONFIGURATOR) = struct
-    module SI = Kernel.Storage.Make (S)
-    module SR = Kernel.SubstantialRelation.Make (S)
+    module SI = Kernel.Persistence.Storage.Make (S)
+    module SR = Kernel.Relations.SubstantialRelation.Make (S)
 
     let connect term =
       let open Utilities.Result in
@@ -92,13 +92,13 @@ end
 let root ?(evaluators = ["fol", Evaluators.FOL.make ()]) () =
   let module LMDB = Backend.Storage.LMDB in
   let module H = Storage.Make (LMDB) (Storage.LMDB_Configurator) in
-  let module I = Kernel.Initialization.Make (LMDB) in
+  let module Drive = Kernel.Branches.Drive.Make (LMDB) in
   let open Utilities.Result in
   let directory = Filename.temp_dir "rnt-scratch" "" in
   let* connection = H.connect (Storage.LMDB_Configurator.configure directory) in
   at_exit (fun () ->
       LMDB.disconnect connection;
       try recursively_remove directory with Sys_error _ -> () );
-  let* root = Kernel.Initialization.system ~evaluators () in
-  let* () = I.drive root "A" connection in
+  let* root = Kernel.Naming.ObjectManager.create ~evaluators () in
+  let* () = Drive.mount root "A" connection in
   Ok root

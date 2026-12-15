@@ -1,7 +1,8 @@
+open Rnt.Object_system
 open Alcotest
 module Concepts = Rnt.Concepts
 module Protocols = Rnt.Protocols
-module Ephemeral = Rnt.Kernel.EphemeralRelation
+module Ephemeral = Rnt.Kernel.Relations.EphemeralRelation
 
 let member n =
   { Concepts.Tuple.type_= "example";
@@ -14,22 +15,26 @@ let description =
 
 let temporary = Ephemeral.temporary description
 
-let over ?inputs ?(value = temporary) members =
+let make ?inputs ?(value = temporary) members =
   Ephemeral.instantiate ?inputs description value
     ~modes:(fun () -> Ok [Concepts.(Mode.mode [] (Cardinality.bounded (List.length members)))])
-    (fun () -> Ok (Rnt.Kernel.Generator.cursor_of (fun ~yield -> List.iter yield members; Ok ())))
+    (fun () ->
+      Ok (Rnt.Kernel.Relations.Generator.cursor_of (fun ~yield -> List.iter yield members; Ok ())) )
+
+let over ?value members = Handle.autorelease (make ?value members)
 
 let endless () =
   Ephemeral.instantiate description temporary
     ~modes:(fun () -> Ok [Concepts.(Mode.mode [] Cardinality.Countable)])
     (fun () ->
       Ok
-        (Rnt.Kernel.Generator.cursor_of (fun ~yield ->
+        (Rnt.Kernel.Relations.Generator.cursor_of (fun ~yield ->
              let rec from n =
                yield (member n);
                from (n + 1)
              in
              from 0 ) ) )
+  |> Handle.autorelease
 
 let values tuples =
   BatFingerTree.to_list tuples
@@ -78,7 +83,7 @@ let describes_itself () =
   let described =
     begin
       let open Rnt.Utilities.Result in
-      let* schematics = Protocols.Handle.require Protocols.Schematics.from (over []) in
+      let* schematics = Handle.require Protocols.Schematics.from (over []) in
       Protocols.Schematics.describe schematics
     end
     |> Helpers.condition_as_failure
@@ -116,21 +121,29 @@ let releasing_releases_its_inputs () =
   let released = ref false in
   let input =
     object
-      inherit Rnt.Kernel.Lifecycle.null
-      inherit Rnt.Kernel.Identity.of_id
+      inherit Lifecycle.null
+      inherit Identity.of_id
       method! release = released := true
       method to_string = "input"
-      method protocols : Protocols.Handle.protocol list = []
+      method protocols : Handle.protocol list = []
     end
   in
-  let relation = over ~inputs:[Protocols.Handle.make input] [] in
+  let relation = make ~inputs:[Handle.make input] [] in
   check bool "an input is held while the relation lives" false !released;
-  Protocols.Handle.release relation;
+  Handle.release relation;
   check bool "and released with it" true !released
 
+let fixture_cleanup () =
+  let borrowed = Handle.with_autorelease (fun () -> List.map Handle.borrow [over []; endless ()]) in
+  List.iter (fun borrow -> check bool "fixture released" true (Option.is_none (borrow ()))) borrowed
+
 let suites () =
+  let test_case name speed f =
+    Alcotest.test_case name speed (fun () -> Handle.with_autorelease f)
+  in
   [ ( "kernel/ephemeral-relation",
-      [ test_case "enumerates-every-member" `Quick enumerates_every_member;
+      [ test_case "fixture cleanup" `Quick fixture_cleanup;
+        test_case "enumerates-every-member" `Quick enumerates_every_member;
         test_case "decides-membership" `Quick decides_membership;
         test_case "refuses-to-scan-without-end" `Quick refuses_to_scan_without_end;
         test_case "describes-itself" `Quick describes_itself;

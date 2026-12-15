@@ -3,7 +3,7 @@ open Rnt
 module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = struct
   open Alcotest
   module H = Helpers.Storage.Make (S) (C)
-  module SR = Rnt.Kernel.SubstantialRelation.Make (S)
+  module SR = Rnt.Kernel.Relations.SubstantialRelation.Make (S)
 
   let alaric = Helpers.employee "Alaric" 42
 

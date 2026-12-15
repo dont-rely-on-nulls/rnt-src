@@ -5,9 +5,10 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
   module H = Helpers.Storage.Make (S) (C)
 
   module T =
-    Rnt.Kernel.Merkle.Interface (S) (Rnt.Kernel.Merkle.StringKey) (Rnt.Kernel.Merkle.StringKey)
+    Rnt.Kernel.Persistence.Merkle.Interface (S) (Rnt.Kernel.Persistence.Merkle.StringKey)
+      (Rnt.Kernel.Persistence.Merkle.StringKey)
 
-  module M = Rnt.Kernel.Merkle.Make (S) (Rnt.Kernel.Merkle.StringKey)
+  module M = Rnt.Kernel.Persistence.Merkle.Make (S) (Rnt.Kernel.Persistence.Merkle.StringKey)
 
   (* TODO: be a bit more comprehensive (ideally, we want to test splits as well) *)
   let insert_and_lookup conn =
