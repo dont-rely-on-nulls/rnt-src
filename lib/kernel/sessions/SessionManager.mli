@@ -4,5 +4,5 @@ open Object_system
     the supplied interface. Each worker receives its own session reference. *)
 val within :
   (module Abstract.ProcessManager.PROCESS_MANAGER) ->
-  Protocols.Session.t Handle.interface ->
+  Protocols.Session.t Protocols.Handle.interface ->
   (module Abstract.ProcessManager.PROCESS_MANAGER)

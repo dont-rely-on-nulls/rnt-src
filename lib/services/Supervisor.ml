@@ -1,5 +1,4 @@
-open Object_system
-open Kernel.Naming
+open Kernel.Object_system
 open Kernel.Execution
 
 module Make (Manager : Abstract.ProcessManager.PROCESS_MANAGER) = struct
@@ -9,7 +8,7 @@ module Make (Manager : Abstract.ProcessManager.PROCESS_MANAGER) = struct
     let workers = ref BatFingerTree.empty in
     let on_release f = cleanup := f :: !cleanup in
     let own handle =
-      on_release (fun () -> Handle.release handle);
+      on_release (fun () -> Protocols.Handle.release handle);
       handle
     in
     let shutdown () =
@@ -26,7 +25,7 @@ module Make (Manager : Abstract.ProcessManager.PROCESS_MANAGER) = struct
     let launch directory members () entry =
       let* p = Manager.spawn entry in
       workers := BatFingerTree.snoc !workers p;
-      on_release (fun () -> Handle.release (Handle.from p));
+      on_release (fun () -> Protocols.Handle.release (Protocols.Handle.from p));
       let* withdraw = ProcessManager.register directory p in
       on_release withdraw;
       let* unlink = ProcessManager.register members p in

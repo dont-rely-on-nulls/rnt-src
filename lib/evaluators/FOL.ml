@@ -1,4 +1,4 @@
-open Object_system
+open Kernel.Object_system
 
 module Error = struct
   open Concepts.Condition
@@ -35,15 +35,15 @@ type 'r term =
   | Project of 'r term * string BatFingerTree.t
   | Where of 'r term * binding
 
-type plan = Handle.t term
-type Kernel.Execution.Program.kind += Fol of Kernel.Naming.Path.t term
+type plan = Protocols.Handle.t term
+type Kernel.Object_system.Execution.Program.kind += Fol of Kernel.Object_system.Path.t term
 
 module Bencode = Concepts.Encoding.Bencode
 
 let rec bencode_of_term =
   let strings values = Bencode.List (List.map (fun value -> Bencode.String value) values) in
   function
-  | Base path -> Bencode.Tagged ('b', strings (Kernel.Naming.Path.to_list path))
+  | Base path -> Bencode.Tagged ('b', strings (Kernel.Object_system.Path.to_list path))
   | Project (term, attributes) ->
       Bencode.Tagged
         ( 'p',
@@ -65,7 +65,7 @@ let rec term_of_bencode =
   in
   function
   | Bencode.Tagged ('b', segments) ->
-      strings segments |> Result.map (fun segments -> Base (Kernel.Naming.Path.of_list segments))
+      strings segments |> Result.map (fun segments -> Base (Kernel.Object_system.Path.of_list segments))
   | Bencode.Tagged ('p', data) ->
       let* term = Bencode.field "term" data |>> term_of_bencode in
       let* attributes = Bencode.field "attributes" data |>> strings in
@@ -115,17 +115,17 @@ let instantiate within =
   let open Utilities.Result in
   let rec bind expanding = function
     | Base reference -> (
-        let* relation = Kernel.Naming.Path.lookup within reference in
-        match Kernel.Execution.Program.image relation with
+        let* relation = Kernel.Object_system.Path.lookup within reference in
+        match Kernel.Object_system.Execution.Program.image relation with
         | None -> Ok (Base relation)
         | Some {kind= Fol term; source; _} ->
-            Handle.release relation;
+            Protocols.Handle.release relation;
             let identity = Concepts.Hash.hash_of_bytes (Bytes.of_string source) in
             if List.exists (Concepts.Hash.hash_equals identity) expanding then
               Error (Error.cyclic_program identity)
             else bind (identity :: expanding) term
         | Some _ ->
-            Handle.releasing relation (fun () ->
+            Protocols.Handle.releasing relation (fun () ->
                 let* program = Protocols.Executable.require relation in
                 let* result = Protocols.Executable.invoke program [] ~within in
                 Ok (Base result) ) )
@@ -183,7 +183,7 @@ let project description relation =
   let seen = ref BatSet.String.empty in
   Protocols.Enumerable.cursor relation
   |> Result.map
-       (Kernel.Relations.Generator.filter_map (fun tuple ->
+       (Kernel.Object_system.Relations.Generator.filter_map (fun tuple ->
             let tuple =
               { tuple with
                 attributes=
@@ -213,16 +213,16 @@ let restriction binding relation =
         Protocols.Indexed.lookup indexed attribute (BatMap.String.find attribute binding)
     | None -> Protocols.Enumerable.cursor relation
   in
-  Ok (Kernel.Relations.Generator.filter (agrees binding) cursor)
+  Ok (Kernel.Object_system.Relations.Generator.filter (agrees binding) cursor)
 
 let contains relation tuple =
   Result.bind (Protocols.Relation.require relation) (fun r -> Protocols.Relation.contains r tuple)
 
 let derive ?decide relation description modes enumerate =
-  Kernel.Relations.EphemeralRelation.instantiate ~inputs:[relation] ?decide
+  Kernel.Object_system.Relations.EphemeralRelation.instantiate ~inputs:[relation] ?decide
     ~modes:(fun () -> Ok modes)
     description
-    (Kernel.Relations.EphemeralRelation.temporary description)
+    (Kernel.Object_system.Relations.EphemeralRelation.temporary description)
     (fun () -> enumerate relation)
 
 let rec execute plan =
@@ -231,14 +231,14 @@ let rec execute plan =
   let* modes = modes plan in
   match plan with
   | Base relation ->
-      let relation = Handle.move relation in
+      let relation = Protocols.Handle.move relation in
       Ok (derive ~decide:(contains relation) relation description modes Protocols.Enumerable.cursor)
   | Project (plan, _) ->
       let* relation = execute plan in
       Ok (derive relation description modes (project description))
   | Where (plan, binding) ->
       let* relation =
-        match plan with Base relation -> Ok (Handle.move relation) | plan -> execute plan
+        match plan with Base relation -> Ok (Protocols.Handle.move relation) | plan -> execute plan
       in
       Ok
         (derive
@@ -247,8 +247,8 @@ let rec execute plan =
 
 class evaluator =
   object (self)
-    inherit Lifecycle.null
-    inherit Identity.of_id
+    inherit Management.Lifecycle.null
+    inherit Management.Identity.of_id
     method to_string = "fol-evaluator"
     method parse source = decode source |> Result.map (fun term -> Fol term)
 
@@ -260,10 +260,10 @@ class evaluator =
           execute plan
       | _ -> Error (Error.not_a_plan ())
 
-    method protocols : Handle.protocol list = [Protocols.Evaluator.make self]
+    method protocols : Protocols.Handle.protocol list = [Protocols.Evaluator.make self]
   end
 
-let make () = new evaluator |> Handle.make
+let make () = new evaluator |> Protocols.Handle.make
 
 let program ?root term =
-  Kernel.Execution.Program.make ?root ~evaluator:name ~source:(encode term) (Fol term)
+  Kernel.Object_system.Execution.Program.make ?root ~evaluator:name ~source:(encode term) (Fol term)

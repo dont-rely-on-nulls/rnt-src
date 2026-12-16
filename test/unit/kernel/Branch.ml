@@ -1,25 +1,25 @@
-open Rnt.Object_system
+open Rnt.Kernel.Object_system
 open Alcotest
 module K = Rnt.Kernel
-module P = Rnt.Protocols
+module P = Rnt.Kernel.Object_system.Protocols
 module C = Rnt.Concepts
 
 let ok = Helpers.condition_as_failure
 let library = {K.Sessions.Scope.multigroup= "library"; schema= "default"}
-let master = K.Naming.Path.("system" @/ "A" @/ "branch" @/ "master" @/ this)
-let under a b = K.Naming.Path.(of_list (to_list a @ to_list b))
+let master = K.Object_system.Path.("system" @/ "A" @/ "branch" @/ "master" @/ this)
+let under a b = K.Object_system.Path.(of_list (to_list a @ to_list b))
 let shelf = K.Sessions.Scope.path library "shelf"
 let s v = C.Value.String v
 let title = BatMap.String.singleton "title" {P.Schematics.domain= "string"; provenance= []}
 let book t = {C.Tuple.type_= "book"; attributes= BatMap.String.singleton "title" (s t)}
-let literal titles = K.Relations.EphemeralRelation.literal title (List.map book titles)
-let books titles = Handle.autorelease (literal titles)
-let titles relation = Handle.releasing relation (fun () -> ok (Helpers.titles relation))
-let read root path = titles (ok (K.Naming.Path.lookup root path))
+let literal titles = K.Object_system.Relations.EphemeralRelation.literal title (List.map book titles)
+let books titles = Protocols.Handle.autorelease (literal titles)
+let titles relation = Protocols.Handle.releasing relation (fun () -> ok (Helpers.titles relation))
+let read root path = titles (ok (K.Object_system.Path.lookup root path))
 
 (* shelf is a stored FOL program reading book where it is stored *)
 let stored_program program =
-  Handle.autorelease (K.Relations.EphemeralRelation.of_program title program)
+  Protocols.Handle.autorelease (K.Object_system.Relations.EphemeralRelation.of_program title program)
 
 let shelved () =
   stored_program Rnt.Evaluators.FOL.(program (Base (K.Sessions.Scope.path library "book")))
@@ -28,7 +28,7 @@ let publish ?denials root changes =
   ok (K.Sessions.Scope.publish ?denials root ~drive:"A" ~branch:"master" ~home:library changes)
 
 let fresh books' =
-  let root = Handle.autorelease (ok (Helpers.root ())) in
+  let root = Protocols.Handle.autorelease (ok (Helpers.root ())) in
   publish root ["book", Some (books books'); "shelf", Some (shelved ())];
   root
 
@@ -42,33 +42,33 @@ let reads_as_of_each_state () =
     (read root (under master shelf));
   check (list Helpers.value) "the previous state's view reads them as they were"
     [s "Codd"]
-    (read root (under master K.Naming.Path.("previous" @/ shelf)))
+    (read root (under master K.Object_system.Path.("previous" @/ shelf)))
 
 let a_batch_is_one_successor () =
   let root = fresh ["Codd"] in
-  let head = ok (K.Naming.Path.lookup root master) in
+  let head = ok (K.Object_system.Path.lookup root master) in
   publish root ["book", Some (books ["Date"]); "loan", Some (books ["Codd"])];
-  let next = ok (K.Naming.Path.lookup root master) in
-  let previous = ok (K.Naming.Path.lookup next K.Naming.Path.("previous" @/ this)) in
+  let next = ok (K.Object_system.Path.lookup root master) in
+  let previous = ok (K.Object_system.Path.lookup next K.Object_system.Path.("previous" @/ this)) in
   check bool "two changes, one state after the head" true
     (C.Hash.hash_equals (address previous) (address head));
   let changed =
     ok
-      (K.Naming.Path.diff
-         (ok (K.Naming.Path.lookup head K.Naming.Path.("multigroup" @/ this)))
-         (ok (K.Naming.Path.lookup next K.Naming.Path.("multigroup" @/ this))) )
+      (K.Object_system.Path.diff
+         (ok (K.Object_system.Path.lookup head K.Object_system.Path.("multigroup" @/ this)))
+         (ok (K.Object_system.Path.lookup next K.Object_system.Path.("multigroup" @/ this))) )
   in
   check
     (list (list string))
     "the diff names what changed and nothing else"
     [ ["library"; "schema"; "default"; "relation"; "book"];
       ["library"; "schema"; "default"; "relation"; "loan"] ]
-    (List.map K.Naming.Path.to_list changed)
+    (List.map K.Object_system.Path.to_list changed)
 
 let unbinding_removes_a_relation () =
   let root = fresh ["Codd"] in
   publish root ["shelf", None];
-  check bool "shelf is gone" true (Result.is_error (K.Naming.Path.lookup root (under master shelf)));
+  check bool "shelf is gone" true (Result.is_error (K.Object_system.Path.lookup root (under master shelf)));
   check (list Helpers.value) "book stays"
     [s "Codd"]
     (read root (under master (K.Sessions.Scope.path library "book")))
@@ -111,15 +111,15 @@ let a_scope_reads_names_from_its_home () =
   check (option string) "but not another relation's" None
     (K.Sessions.Scope.attribute library "book" "shelf:title")
 
-type K.Execution.Program.kind += Title of string | Endless | Shout of K.Naming.Path.t
+type K.Object_system.Execution.Program.kind += Title of string | Endless | Shout of K.Object_system.Path.t
 
 let endless () =
-  K.Relations.EphemeralRelation.instantiate title
+  K.Object_system.Relations.EphemeralRelation.instantiate title
     ~modes:(fun () -> Ok [C.(Mode.mode [] Cardinality.Countable)])
-    (K.Relations.EphemeralRelation.temporary title)
+    (K.Object_system.Relations.EphemeralRelation.temporary title)
     (fun () ->
       Ok
-        (K.Relations.Generator.cursor_of (fun ~yield ->
+        (K.Object_system.Relations.Generator.cursor_of (fun ~yield ->
              let rec from n =
                yield (book (string_of_int n));
                from (n + 1)
@@ -136,8 +136,8 @@ let parse source =
 
 let shout within path =
   let open Rnt.Utilities.Result in
-  let* relation = K.Naming.Path.lookup within path in
-  let* heard = Handle.releasing relation (fun () -> Helpers.titles relation) in
+  let* relation = K.Object_system.Path.lookup within path in
+  let* heard = Protocols.Handle.releasing relation (fun () -> Helpers.titles relation) in
   Ok
     (literal
        (List.filter_map
@@ -145,10 +145,10 @@ let shout within path =
           heard ) )
 
 let toy ?(evaluations = ref 0) () =
-  Handle.make
+  Protocols.Handle.make
     object (self)
-      inherit Lifecycle.null
-      inherit Identity.of_id
+      inherit Management.Lifecycle.null
+      inherit Management.Identity.of_id
       method to_string = "toy-evaluator"
       method parse source = Ok (parse source)
 
@@ -160,20 +160,20 @@ let toy ?(evaluations = ref 0) () =
         | Shout path -> shout within path
         | _ -> Error (C.Condition.condition "foreign-program" "Not a toy program" C.Condition.empty)
 
-      method protocols : Handle.protocol list = [P.Evaluator.make self]
+      method protocols : Protocols.Handle.protocol list = [P.Evaluator.make self]
     end
 
 let with_toys ?evaluations root =
-  ignore (ok (K.Naming.ObjectManager.mount root "toys"));
+  ignore (ok (K.Object_system.ObjectManager.mount root "toys"));
   ignore
     (ok
-       (K.Naming.Path.update root
-          K.Naming.Path.("toys" @/ "evaluator" @/ this)
+       (K.Object_system.Path.update root
+          K.Object_system.Path.("toys" @/ "evaluator" @/ this)
           "toy" None
           (Some (toy ?evaluations ())) ) )
 
 let toy_program ?root evaluator source =
-  K.Execution.Program.make ?root ~evaluator ~source (parse source)
+  K.Object_system.Execution.Program.make ?root ~evaluator ~source (parse source)
 
 let run root program =
   Result.bind (P.Executable.require program) (fun executable ->
@@ -216,11 +216,11 @@ let no_books = "\\multigroup\\library\\denial\\no-books"
 let a_head_moves_only_to_an_admitted_state () =
   let root = fresh [] in
   publish root ~denials:["no-books", Some (shelved ())] [];
-  let head = ok (K.Naming.Path.lookup root master) in
+  let head = ok (K.Object_system.Path.lookup root master) in
   check (list string) "the head is admitted" [] (denied head);
   let proposed =
     ok
-      (K.Naming.Path.assoc_all head
+      (K.Object_system.Path.assoc_all head
          [K.Sessions.Scope.relations library, "book", Some (books ["Codd"])] )
   in
   check (list string) "a state with a book is not, and says by which denial" [no_books]
@@ -230,7 +230,7 @@ let a_head_moves_only_to_an_admitted_state () =
        (K.Sessions.Scope.publish root ~drive:"A" ~branch:"master" ~home:library
           ["book", Some (books ["Codd"])] ) );
   check bool "and the head stays" true
-    (C.Hash.hash_equals (address head) (address (ok (K.Naming.Path.lookup root master))))
+    (C.Hash.hash_equals (address head) (address (ok (K.Object_system.Path.lookup root master))))
 
 (* a denial of multigroup audit reads library's books *)
 let a_rule_spans_multigroups () =
@@ -286,20 +286,20 @@ let a_denial_binds_an_attribute () =
     (read root (under master (K.Sessions.Scope.path library "book")))
 
 let fixture_releases_books () =
-  let borrow = Handle.with_autorelease (fun () -> Handle.borrow (books ["Date"])) in
+  let borrow = Protocols.Handle.with_autorelease (fun () -> Protocols.Handle.borrow (books ["Date"])) in
   check bool "fixture released books" true (Option.is_none (borrow ()))
 
 let fixture_releases_root () =
-  let borrow = Handle.with_autorelease (fun () -> Handle.borrow (fresh [])) in
+  let borrow = Protocols.Handle.with_autorelease (fun () -> Protocols.Handle.borrow (fresh [])) in
   match borrow () with
   | None -> ()
   | Some h ->
-      Handle.release h;
+      Protocols.Handle.release h;
       fail "branch fixture retained its root"
 
 let suites () =
   let test_case name speed f =
-    Alcotest.test_case name speed (fun () -> Handle.with_autorelease f)
+    Alcotest.test_case name speed (fun () -> Protocols.Handle.with_autorelease f)
   in
   [ ( "kernel/branch",
       [ test_case "reads-as-of-each-state" `Quick reads_as_of_each_state;

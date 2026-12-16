@@ -8,46 +8,46 @@ type home = {multigroup: string; schema: string}
 
 class type implementation = object
   (** the branch state read *)
-  method branch : Handle.t
+  method branch : Protocols.Handle.t
 
   method home : home
 
   (** the same home in the state before, if there is one *)
-  method previous : (Handle.t option, Concepts.Condition.condition) result
+  method previous : (Protocols.Handle.t option, Concepts.Condition.condition) result
 
   (** every relation of the branch state, as [m:s:R] *)
   method catalog : (string list, Concepts.Condition.condition) result
 end
 
-type Handle.protocol += Scope of implementation
+type Protocols.Handle.protocol += Scope of implementation
 
-val make : Handle.t -> home -> Handle.t
+val make : Protocols.Handle.t -> home -> Protocols.Handle.t
 
 (** [home] in the head of \system\[drive]\branch\[branch]. *)
 val of_root :
-  Handle.t ->
+  Protocols.Handle.t ->
   drive:string ->
   branch:string ->
   home ->
-  (Handle.t, Concepts.Condition.condition) result
+  (Protocols.Handle.t, Concepts.Condition.condition) result
 
-val require : Handle.t -> (implementation Handle.interface, Concepts.Condition.condition) result
-val branch : implementation Handle.interface -> Handle.t
-val home : implementation Handle.interface -> home
+val require : Protocols.Handle.t -> (implementation Protocols.Handle.interface, Concepts.Condition.condition) result
+val branch : implementation Protocols.Handle.interface -> Protocols.Handle.t
+val home : implementation Protocols.Handle.interface -> home
 
 val previous :
-  implementation Handle.interface -> (Handle.t option, Concepts.Condition.condition) result
+  implementation Protocols.Handle.interface -> (Protocols.Handle.t option, Concepts.Condition.condition) result
 
-val catalog : implementation Handle.interface -> (string list, Concepts.Condition.condition) result
+val catalog : implementation Protocols.Handle.interface -> (string list, Concepts.Condition.condition) result
 
 (** \multigroup\[m]\schema\[s]\relation, from a branch state. *)
-val relations : home -> Naming.Path.t
+val relations : home -> Path.t
 
 (** \multigroup\[m]\schema\[s]\relation\[relation], from a branch state. *)
-val path : home -> string -> Naming.Path.t
+val path : home -> string -> Path.t
 
 (** where [text] names a relation, read from [home], from a branch state. *)
-val locate : home -> string -> Naming.Path.t option
+val locate : home -> string -> Path.t option
 
 (** the attribute [text] names of the relation named [relation], both read
     from [home]: bare, or qualified with a name of that relation. *)
@@ -61,10 +61,10 @@ val attribute : home -> string -> string -> string option
     \denial of the home multigroup, or [m:d], in that of [m]. If the head moved meanwhile, or a multigroup does not
     admit the state, nothing changes, and it fails. *)
 val publish :
-  ?denials:(string * Handle.t option) list ->
-  Handle.t ->
+  ?denials:(string * Protocols.Handle.t option) list ->
+  Protocols.Handle.t ->
   drive:string ->
   branch:string ->
   home:home ->
-  (string * Handle.t option) list ->
+  (string * Protocols.Handle.t option) list ->
   (unit, Concepts.Condition.condition) result

@@ -1,9 +1,9 @@
-open Rnt.Object_system
+open Rnt.Kernel.Object_system
 open Rnt
 open Alcotest
 open Protocols
 module C = Rnt.Init.Component
-module Native = Rnt.Kernel.Execution.Process.Make (Backend.UnixStop)
+module Native = Rnt.Kernel.Object_system.Execution.Process.Make (Backend.UnixStop)
 
 let exercise fail_at count =
   let events = ref [] in
@@ -18,10 +18,10 @@ let exercise fail_at count =
       if Some !next = fail_at then
         Error Concepts.Condition.(condition "refused" "Spawn refused" empty)
       else
-        Handle.make
+        Protocols.Handle.make
           object (self)
-            inherit Lifecycle.counted
-            inherit Identity.of_id
+            inherit Management.Lifecycle.counted
+            inherit Management.Identity.of_id
             method to_string = id
             method protocols = [Process.make self]
             method state = Process.Running
@@ -36,7 +36,7 @@ let exercise fail_at count =
         |> Process.require
   end in
   let module S = Rnt.Init.Supervision.Make (Manager) in
-  let root = Rnt.Kernel.Naming.ObjectManager.create () |> Result.get_ok in
+  let root = Rnt.Kernel.Object_system.ObjectManager.create () |> Result.get_ok in
   let workers = List.init count (fun _ ~stop:_ -> Ok ()) |> BatFingerTree.of_list in
   let source =
     C.component ~provides:(C.provides "source")
@@ -54,7 +54,7 @@ let exercise fail_at count =
   | Ok entries ->
       C.release entries;
       check bool "expected success" true (Option.is_none fail_at) );
-  Handle.release root; List.rev !events
+  Protocols.Handle.release root; List.rev !events
 
 let shutdown () =
   check (list string) "empty" ["source released"] (exercise None 0);
@@ -83,7 +83,7 @@ let native () =
     Ok ()
   in
   let p = Native.spawn service |> Result.get_ok in
-  Handle.releasing (Handle.from p) (fun () ->
+  Protocols.Handle.releasing (Protocols.Handle.from p) (fun () ->
       Process.stop p;
       check bool "returned" true (Process.wait p = Process.Returned);
       check bool "observed stop" true (Atomic.get observed);
@@ -92,44 +92,44 @@ let native () =
 let invocation () =
   let module K = Rnt.Kernel in
   let module E = K.Execution in
-  let result = K.Naming.Namespace.make () in
-  let borrow = Handle.borrow result in
+  let result = K.Object_system.Namespace.make () in
+  let borrow = Protocols.Handle.borrow result in
   let program =
-    K.Prototype.mixture
+    K.Object_system.Prototype.mixture
       [ Executable.make
           object
             method invoke _ ~within:_ = Ok result
           end ]
   in
-  Handle.releasing program (fun () ->
+  Protocols.Handle.releasing program (fun () ->
       let executable = Executable.require program |> Result.get_ok in
       let consume ~stop:_ h =
-        if Handle.equal result h then
+        if Protocols.Handle.equal result h then
           Error Concepts.Condition.(condition "refused" "Consumer refused" empty)
         else Ok ()
       in
       let p =
         E.Invocation.spawn (module Native) executable [] ~within:program ~consume |> Result.get_ok
       in
-      Handle.releasing (Handle.from p) (fun () ->
+      Protocols.Handle.releasing (Protocols.Handle.from p) (fun () ->
           match Process.wait p with
           | Process.Failed e -> check string "condition" "refused" (Concepts.Condition.name e)
           | Process.Returned -> fail "consumer error lost" ) );
   check bool "result released" true (Option.is_none (borrow ()))
 
 let reentrant_registration () =
-  let module N = Rnt.Kernel.Naming in
+  let module N = Rnt.Kernel.Object_system in
   let directory = N.Namespace.make () in
-  let registry = Handle.require Registry.from directory |> Result.get_ok in
+  let registry = Protocols.Handle.require Registry.from directory |> Result.get_ok in
   let update key reference value =
     Registry.update registry key reference (Some value) |> Result.get_ok
   in
   let armed = ref false in
   let original =
-    Handle.make
+    Protocols.Handle.make
       object
-        inherit Lifecycle.counted
-        inherit Identity.of_id as identity
+        inherit Management.Lifecycle.counted
+        inherit Management.Identity.of_id as identity
 
         method! hash =
           if !armed then begin
@@ -143,25 +143,25 @@ let reentrant_registration () =
         method destroy = ()
       end
   in
-  let reference = Option.get (Handle.copy original) in
-  Handle.releasing reference (fun () ->
-      Handle.releasing directory (fun () ->
+  let reference = Option.get (Protocols.Handle.copy original) in
+  Protocols.Handle.releasing reference (fun () ->
+      Protocols.Handle.releasing directory (fun () ->
           check bool "insert" true (update "target" None original);
           armed := true;
           check bool "replace" true (update "target" (Some reference) (N.Namespace.make ()));
           List.iter
             (fun name ->
               let child = N.Path.lookup directory N.Path.(name @/ this) |> Result.get_ok in
-              Handle.release child )
+              Protocols.Handle.release child )
             ["target"; "other"] ) )
 
 let launch_exception () =
   let module Manager = struct
     let spawn _ = raise Exit
   end in
-  let handle = Rnt.Kernel.Naming.Namespace.make () in
-  let borrow = Handle.borrow handle in
-  Handle.releasing handle (fun () ->
+  let handle = Rnt.Kernel.Object_system.Namespace.make () in
+  let borrow = Protocols.Handle.borrow handle in
+  Protocols.Handle.releasing handle (fun () ->
       check_raises "failed launch" Exit (fun () ->
           ignore
             (Rnt.Kernel.Execution.ProcessManager.spawn_with
@@ -172,7 +172,7 @@ let launch_exception () =
 
 let service_identity () =
   let module K = Rnt.Kernel in
-  let module N = K.Naming in
+  let module N = K.Object_system in
   let module S = Services.Supervisor.Make (Native) in
   let root = Helpers.condition_as_failure (N.ObjectManager.create ()) in
   let service =
@@ -182,10 +182,10 @@ let service_identity () =
   in
   let services = BatFingerTree.singleton service in
   let lookup path = Helpers.condition_as_failure (N.Path.lookup root path) in
-  Handle.with_autorelease (fun () ->
+  Protocols.Handle.with_autorelease (fun () ->
       let stop = Helpers.condition_as_failure (S.start ~root services) in
       let directory =
-        Handle.autorelease (lookup N.Path.("system" @/ "service" @/ "reader" @/ this))
+        Protocols.Handle.autorelease (lookup N.Path.("system" @/ "service" @/ "reader" @/ this))
       in
       let names =
         Directory.list (Directory.from directory |> Option.get)
@@ -195,17 +195,17 @@ let service_identity () =
       check int "worker count" 1 (List.length names);
       let id = List.hd names in
       let path = N.Path.("system" @/ "process" @/ id @/ this) in
-      let worker = Handle.autorelease (lookup path) in
+      let worker = Protocols.Handle.autorelease (lookup path) in
       let alias =
-        Handle.autorelease (N.Path.lookup directory N.Path.(id @/ this) |> Result.get_ok)
+        Protocols.Handle.autorelease (N.Path.lookup directory N.Path.(id @/ this) |> Result.get_ok)
       in
-      check bool "same worker" true (Handle.equal worker alias);
+      check bool "same worker" true (Protocols.Handle.equal worker alias);
       let process = Process.require worker |> Result.get_ok in
       check string "object identity" id (K.Execution.ProcessManager.name process);
       Helpers.refuses "duplicate service" "name-taken" (S.start ~root services);
       check bool "original still running" true (Process.state process = Process.Running);
       let replacement = N.Namespace.make () in
-      let reference = Handle.autorelease (Handle.copy replacement |> Option.get) in
+      let reference = Protocols.Handle.autorelease (Protocols.Handle.copy replacement |> Option.get) in
       check bool "replace registration" true
         ( N.Path.update root
             N.Path.("system" @/ "service" @/ this)
@@ -214,36 +214,36 @@ let service_identity () =
       stop ();
       check bool "withdrawn" true (Option.is_none (N.Path.find root path |> Result.get_ok));
       let current =
-        Handle.autorelease (lookup N.Path.("system" @/ "service" @/ "reader" @/ this))
+        Protocols.Handle.autorelease (lookup N.Path.("system" @/ "service" @/ "reader" @/ this))
       in
-      check bool "replacement survives" true (Handle.equal reference current);
+      check bool "replacement survives" true (Protocols.Handle.equal reference current);
       check bool "worker exited" true (Process.state process = Process.Exited Process.Returned) );
-  Handle.release root
+  Protocols.Handle.release root
 
 let session_scope () =
   let module K = Rnt.Kernel in
   let module Sessions = K.Sessions in
-  let session = Sessions.Session.ephemeral () in
-  let borrow = Handle.borrow session in
-  let identity = Handle.hash session in
+  let session = K.Object_system.Sessions.Session.ephemeral () in
+  let borrow = Protocols.Handle.borrow session in
+  let identity = Protocols.Handle.hash session in
   let module Scoped =
     (val Sessions.SessionManager.within (module Native) (Session.from session |> Option.get))
   in
   let observed = Atomic.make false in
   let program ~stop =
     stop.Abstract.Stop.await ();
-    let current = Sessions.Session.current () |> Option.get in
-    Atomic.set observed (Concepts.Hash.hash_equals identity (Handle.hash current));
+    let current = K.Object_system.Sessions.Session.current () |> Option.get in
+    Atomic.set observed (Concepts.Hash.hash_equals identity (Protocols.Handle.hash current));
     Ok ()
   in
   let p = Scoped.spawn program |> Result.get_ok in
-  Handle.release session;
-  Handle.releasing (Handle.from p) (fun () ->
+  Protocols.Handle.release session;
+  Protocols.Handle.releasing (Protocols.Handle.from p) (fun () ->
       Process.stop p;
       check bool "worker returned" true (Process.wait p = Process.Returned);
       check bool "session visible in worker" true (Atomic.get observed) );
   check bool "session released" true (Option.is_none (borrow ()));
-  check bool "caller unchanged" true (Option.is_none (Sessions.Session.current ()))
+  check bool "caller unchanged" true (Option.is_none (K.Object_system.Sessions.Session.current ()))
 
 let activation_exception () =
   let released = ref false in

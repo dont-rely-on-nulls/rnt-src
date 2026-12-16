@@ -3,19 +3,19 @@ open Rnt
 module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = struct
   open Alcotest
   module H = Helpers.Storage.Make (S) (C)
-  module SR = Rnt.Kernel.Relations.SubstantialRelation.Make (S)
+  module SR = Rnt.Kernel.Object_system.Relations.SubstantialRelation.Make (S)
 
   let alaric = Helpers.employee "Alaric" 42
 
   let contains relation tuple =
     let open Utilities.Result in
-    let* relation = Protocols.Relation.require relation in
-    Protocols.Relation.contains relation tuple
+    let* relation = Kernel.Object_system.Protocols.Relation.require relation in
+    Kernel.Object_system.Protocols.Relation.contains relation tuple
 
   let enumerate relation =
     let open Utilities.Result in
     let* enumerated =
-      Protocols.Enumerable.scan relation (fun scan -> Protocols.Cursor.drain scan ())
+      Kernel.Object_system.Protocols.Enumerable.scan relation (fun scan -> Kernel.Object_system.Protocols.Cursor.drain scan ())
     in
     Ok (BatFingerTree.to_list enumerated)
 
@@ -56,9 +56,9 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
   let look_up_by_one_attribute conn =
     let names relation attribute value =
       let open Utilities.Result in
-      let* indexed = Protocols.Indexed.require relation in
-      let* cursor = Protocols.Indexed.lookup indexed attribute value in
-      let* found = Protocols.Cursor.consuming cursor (fun scan -> Protocols.Cursor.drain scan ()) in
+      let* indexed = Kernel.Object_system.Protocols.Indexed.require relation in
+      let* cursor = Kernel.Object_system.Protocols.Indexed.lookup indexed attribute value in
+      let* found = Kernel.Object_system.Protocols.Cursor.consuming cursor (fun scan -> Kernel.Object_system.Protocols.Cursor.drain scan ()) in
       Ok
         ( BatFingerTree.to_list found
         |> List.map (fun tuple -> BatMap.String.find "name" tuple.Concepts.Tuple.attributes)
@@ -71,13 +71,13 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
           H.relation conn ["name"; "age"]
             Helpers.[employee "Alaric" 42; employee "Brunhild" 30; employee "Gunther" 42]
         in
-        let* indexed = Protocols.Indexed.require relation in
+        let* indexed = Kernel.Object_system.Protocols.Indexed.require relation in
         let* aged = names relation "age" (Concepts.Value.Integer 42) in
         let* named = names relation "name" (Concepts.Value.String "Brunhild") in
         let* unaged = names relation "age" (Concepts.Value.Integer 4) in
         let* prefixed = names relation "name" (Concepts.Value.String "Al") in
         let unindexed = names relation "salary" (Concepts.Value.Integer 1) in
-        Ok (Protocols.Indexed.indexes indexed, aged, named, unaged, prefixed, unindexed)
+        Ok (Kernel.Object_system.Protocols.Indexed.indexes indexed, aged, named, unaged, prefixed, unindexed)
       end
       |> Helpers.condition_as_failure
     in

@@ -3,16 +3,16 @@ open Object_system
 type home = {multigroup: string; schema: string}
 
 class type implementation = object
-  method branch : Handle.t
+  method branch : Protocols.Handle.t
   method home : home
-  method previous : (Handle.t option, Concepts.Condition.condition) result
+  method previous : (Protocols.Handle.t option, Concepts.Condition.condition) result
   method catalog : (string list, Concepts.Condition.condition) result
 end
 
-type Handle.protocol += Scope of implementation
+type Protocols.Handle.protocol += Scope of implementation
 
 let require handle =
-  Handle.into handle (function Scope i -> Some i | _ -> None)
+  Protocols.Handle.into handle (function Scope i -> Some i | _ -> None)
   |> Option.to_result
        ~none:
          Concepts.Condition.(
@@ -20,10 +20,10 @@ let require handle =
              empty )
 
 let relations {multigroup; schema} =
-  Naming.Path.("multigroup" @/ multigroup @/ "schema" @/ schema @/ "relation" @/ this)
+  Path.("multigroup" @/ multigroup @/ "schema" @/ schema @/ "relation" @/ this)
 
-let path home relation = Naming.Path.(of_list (to_list (relations home) @ [relation]))
-let denial multigroup = Naming.Path.("multigroup" @/ multigroup @/ "denial" @/ this)
+let path home relation = Path.(of_list (to_list (relations home) @ [relation]))
+let denial multigroup = Path.("multigroup" @/ multigroup @/ "denial" @/ this)
 
 (* A name leaves out, from the left, what it shares with its home. *)
 let resolve home text =
@@ -50,11 +50,11 @@ let catalog_of branch =
     Utilities.FingerTree.join (BatFingerTree.reverse (BatFingerTree.cons prefix last)) ":"
   in
   let rec down prefix handle properties =
-    let* level = Naming.Path.find handle Naming.Path.(List.hd properties @/ this) in
+    let* level = Path.find handle Path.(List.hd properties @/ this) in
     match level, List.tl properties with
     | None, _ -> Ok BatFingerTree.empty
     | Some level, [] ->
-        let* listing = Handle.require Protocols.Directory.from level in
+        let* listing = Protocols.Handle.require Protocols.Directory.from level in
         let* names = Protocols.Directory.list listing in
         Ok (BatFingerTree.map (name prefix) names)
     | Some level, rest ->
@@ -71,18 +71,18 @@ let rec make branch home =
         object
           method list =
             let open Utilities.Result in
-            let* found = Naming.Path.find branch (relations home) in
+            let* found = Path.find branch (relations home) in
             match found with
             | None -> Ok BatFingerTree.empty
             | Some found ->
-                let* listing = Handle.require Protocols.Directory.from found in
+                let* listing = Protocols.Handle.require Protocols.Directory.from found in
                 Protocols.Directory.list listing
 
           (* what is not a relation's name names no relation here *)
           method find text =
             match resolve home text with
             | None -> Ok None
-            | Some (h, r) -> Naming.Path.find branch (path h r)
+            | Some (h, r) -> Path.find branch (path h r)
         end;
       Scope
         object
@@ -91,7 +91,7 @@ let rec make branch home =
 
           method previous =
             let open Utilities.Result in
-            let* previous = Naming.Path.find branch Naming.Path.("previous" @/ this) in
+            let* previous = Path.find branch Path.("previous" @/ this) in
             Ok (Option.map (fun p -> make p home) previous)
 
           method catalog =
@@ -99,19 +99,19 @@ let rec make branch home =
             |> Result.map BatFingerTree.to_list (* FIXME: use finger trees thoroughly *)
         end ]
 
-let heads drive = Naming.Path.("system" @/ drive @/ "branch" @/ this)
+let heads drive = Path.("system" @/ drive @/ "branch" @/ this)
 
 let of_root root ~drive ~branch home =
   let open Utilities.Result in
   let* state =
-    Naming.Path.lookup root Naming.Path.("system" @/ drive @/ "branch" @/ branch @/ this)
+    Path.lookup root Path.("system" @/ drive @/ "branch" @/ branch @/ this)
   in
   Ok (make state home)
 
-let branch i = Handle.invoke i (fun o -> o#branch)
-let home i = Handle.invoke i (fun o -> o#home)
-let previous i = Handle.invoke i (fun o -> o#previous)
-let catalog i = Handle.invoke i (fun o -> o#catalog)
+let branch i = Protocols.Handle.invoke i (fun o -> o#branch)
+let home i = Protocols.Handle.invoke i (fun o -> o#home)
+let previous i = Protocols.Handle.invoke i (fun o -> o#previous)
+let catalog i = Protocols.Handle.invoke i (fun o -> o#catalog)
 
 module Error = struct
   open Concepts.Condition
@@ -155,8 +155,8 @@ let publish ?(denials = []) root ~drive ~branch ~home bindings =
   if List.is_empty changes then Ok ()
   else
     let* state =
-      Naming.Path.lookup root Naming.Path.("system" @/ drive @/ "branch" @/ branch @/ this)
+      Path.lookup root Path.("system" @/ drive @/ "branch" @/ branch @/ this)
     in
-    let* next = Naming.Path.assoc_all state changes in
-    let* landed = Naming.Path.update root (heads drive) branch (Some state) (Some next) in
+    let* next = Path.assoc_all state changes in
+    let* landed = Path.update root (heads drive) branch (Some state) (Some next) in
     if landed then Ok () else Error (Error.moved branch)

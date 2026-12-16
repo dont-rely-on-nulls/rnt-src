@@ -7,7 +7,7 @@ module Error = struct
       ("name" |=| Concepts.Value.String name)
 end
 
-module Process = Kernel.Execution.Process.Make (Backend.UnixStop)
+module Process = Kernel.Object_system.Execution.Process.Make (Backend.UnixStop)
 module Supervisor = Supervision.Make (Process)
 module TCP = Listeners.Transport (Backend.Transport.TCP)
 module UnixDomain = Listeners.Transport (Backend.Transport.UnixDomain)
@@ -31,7 +31,7 @@ let component_of_form form =
 
 let make_prelude handler =
   let open Utilities.Result in
-  let* root = Kernel.Naming.ObjectManager.create () in
+  let* root = Kernel.Object_system.ObjectManager.create () in
   let listener = Listeners.make ~supervisor:Supervisor.provision ~handler in
   let supervisor = Supervisor.make ~root in
   Ok

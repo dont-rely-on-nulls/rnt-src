@@ -2,7 +2,7 @@ open Object_system
 open Abstract.ProcessManager
 
 let spawn_with (module Manager : PROCESS_MANAGER) handles run =
-  let release = List.iter Handle.release in
+  let release = List.iter Protocols.Handle.release in
   let rec acquire copies = function
     | [] -> (
         let owned = List.rev copies in
@@ -21,7 +21,7 @@ let spawn_with (module Manager : PROCESS_MANAGER) handles run =
             release (take ());
             raise e )
     | h :: rest -> (
-      match Handle.copy h with
+      match Protocols.Handle.copy h with
       | Some copy -> acquire (copy :: copies) rest
       | exception e -> release copies; raise e
       | None ->
@@ -32,7 +32,7 @@ let spawn_with (module Manager : PROCESS_MANAGER) handles run =
   in
   acquire [] handles
 
-let name process = Handle.hash (Handle.from process) |> Concepts.Hash.to_hum_string
+let name process = Protocols.Handle.hash (Protocols.Handle.from process) |> Concepts.Hash.to_hum_string
 
 let register directory process =
-  Naming.ObjectManager.publish directory (name process) (Handle.from process)
+  ObjectManager.publish directory (name process) (Protocols.Handle.from process)

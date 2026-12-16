@@ -4,11 +4,10 @@ let load path =
   match Sexplib.Sexp.load_sexp path with
   | sexp -> Ok (Concepts.Configuration.term_of_sexp sexp)
   | exception Sys_error message -> Error message
-  | exception Sexplib.Sexp.Parse_error { err_msg; _ } -> Error err_msg
+  | exception Sexplib.Sexp.Parse_error {err_msg; _} -> Error err_msg
   | exception Failure message -> Error message
 
 let shutdown = [Sys.sigint; Sys.sigterm]
-
 let handler _input output = output_string output "EHLO\n"; flush output
 
 let start term =
@@ -28,8 +27,10 @@ let () = ignore (Thread.sigmask Unix.SIG_BLOCK shutdown)
 
 let () =
   match Sys.argv with
-  | [| _; path |] -> (
-      match Result.bind (load path) start with
-      | Ok _ -> ()
-      | Error message -> prerr_endline message; exit 1 )
-  | _ -> prerr_endline "usage: rnt <configuration>"; exit 2
+  | [|_; path|] -> (
+    match Result.bind (load path) start with
+    | Ok _ -> ()
+    | Error message -> prerr_endline message; exit 1 )
+  | _ ->
+      prerr_endline "usage: rnt <configuration>";
+      exit 2

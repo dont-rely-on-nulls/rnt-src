@@ -1,23 +1,23 @@
-open Rnt.Object_system
+open Rnt.Kernel.Object_system
 open Rnt
 
 module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = struct
   open Alcotest
   module H = Helpers.Storage.Make (S) (C)
   module Drive = Kernel.Branches.Drive.Make (S)
-  module B = Kernel.Branches.Branch.Make (S)
-  module M = Kernel.Branches.Multigroup.Make (S)
-  module E = Kernel.Relations.EphemeralRelation.Make (S)
+  module B = Kernel.Object_system.Branches.Branch.Make (S)
+  module M = Kernel.Object_system.Branches.Multigroup.Make (S)
+  module E = Kernel.Object_system.Relations.EphemeralRelation.Make (S)
 
   let book =
-    Kernel.Naming.Path.(
+    Kernel.Object_system.Path.(
       "multigroup" @/ "library" @/ "schema" @/ "default" @/ "relation" @/ "book" @/ this )
 
   let shelf =
-    Kernel.Naming.Path.(
+    Kernel.Object_system.Path.(
       "multigroup" @/ "library" @/ "schema" @/ "default" @/ "relation" @/ "shelf" @/ this )
 
-  let stacks = Kernel.Naming.Path.("system" @/ "A" @/ "branch" @/ "stacks" @/ this)
+  let stacks = Kernel.Object_system.Path.("system" @/ "A" @/ "branch" @/ "stacks" @/ this)
 
   let titled title =
     { Concepts.Tuple.type_= "book";
@@ -29,7 +29,7 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
     let open Utilities.Result in
     begin
       let* root =
-        Kernel.Naming.ObjectManager.create ~evaluators:["fol", Evaluators.FOL.make ()] ()
+        Kernel.Object_system.ObjectManager.create ~evaluators:["fol", Evaluators.FOL.make ()] ()
       in
       let* () = Drive.mount root "A" conn in
       let* relation = H.relation conn ["title"; "author"] [titled "SQL and Relational Theory"] in
@@ -39,16 +39,16 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
           (BatMap.String.singleton "title" {Protocols.Schematics.domain= "string"; provenance= []})
       in
       let* multigroup = M.make conn in
-      let relations = Kernel.Naming.Path.("schema" @/ "default" @/ "relation" @/ this) in
+      let relations = Kernel.Object_system.Path.("schema" @/ "default" @/ "relation" @/ this) in
       let* multigroup =
-        Kernel.Naming.Path.assoc_all multigroup
+        Kernel.Object_system.Path.assoc_all multigroup
           [relations, "book", Some relation; relations, "shelf", Some stored]
       in
       let* branch = B.make conn in
       let* branch' =
-        Kernel.Naming.Path.(assoc branch ("multigroup" @/ this) "library" (Some multigroup))
+        Kernel.Object_system.Path.(assoc branch ("multigroup" @/ this) "library" (Some multigroup))
       in
-      Kernel.Naming.Path.(
+      Kernel.Object_system.Path.(
         update root ("system" @/ "A" @/ "branch" @/ this) "stacks" None (Some branch') )
     end
     |> Helpers.condition_as_failure
@@ -56,14 +56,14 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
     let attributes, shelved =
       begin
         let* root =
-          Kernel.Naming.ObjectManager.create ~evaluators:["fol", Evaluators.FOL.make ()] ()
+          Kernel.Object_system.ObjectManager.create ~evaluators:["fol", Evaluators.FOL.make ()] ()
         in
         let* () = Drive.mount root "A" conn in
-        let* branch = Kernel.Naming.Path.lookup root stacks in
-        let* _ = Kernel.Naming.Path.lookup branch book in
+        let* branch = Kernel.Object_system.Path.lookup root stacks in
+        let* _ = Kernel.Object_system.Path.lookup branch book in
         let* plan = Evaluators.FOL.(instantiate branch (Base shelf)) in
         let* description = Evaluators.FOL.describe plan in
-        let* stored = Kernel.Naming.Path.lookup branch shelf in
+        let* stored = Kernel.Object_system.Path.lookup branch shelf in
         let* shelved = Helpers.titles stored in
         Ok (BatMap.String.keys description |> BatList.of_enum, shelved)
       end
@@ -76,16 +76,16 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
 
   let isolated_mount conn =
     let module Component = Init.Component in
-    let root = Helpers.condition_as_failure (Kernel.Naming.ObjectManager.create ()) in
-    let other = Helpers.condition_as_failure (Kernel.Naming.ObjectManager.create ()) in
-    Handle.releasing other (fun () ->
-        let borrow = Handle.borrow root in
-        let path = Kernel.Naming.Path.("system" @/ "A" @/ this) in
+    let root = Helpers.condition_as_failure (Kernel.Object_system.ObjectManager.create ()) in
+    let other = Helpers.condition_as_failure (Kernel.Object_system.ObjectManager.create ()) in
+    Protocols.Handle.releasing other (fun () ->
+        let borrow = Protocols.Handle.borrow root in
+        let path = Kernel.Object_system.Path.("system" @/ "A" @/ this) in
         let register directory =
           let open Utilities.Result in
           let* () = Drive.mount directory "A" conn in
-          let* drive = Kernel.Naming.Path.lookup directory path in
-          Handle.release drive; Drive.mount directory "A" conn
+          let* drive = Kernel.Object_system.Path.lookup directory path in
+          Protocols.Handle.release drive; Drive.mount directory "A" conn
         in
         let source =
           Component.component ~provides:(Component.provides "drives")
@@ -99,8 +99,8 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
         in
         Helpers.refuses "duplicate mount" "name-taken" (Component.instantiate entries);
         check bool "rolled back registry" true (Option.is_none (borrow ()));
-        let found = Helpers.condition_as_failure (Kernel.Naming.Path.find other path) in
-        Option.iter Handle.release found;
+        let found = Helpers.condition_as_failure (Kernel.Object_system.Path.find other path) in
+        Option.iter Protocols.Handle.release found;
         check bool "independent registry" true (Option.is_none found) )
 
   let suite =
@@ -112,7 +112,7 @@ end
 module LMDB = Make (Rnt.Backend.Storage.LMDB) (Helpers.Storage.LMDB_Configurator)
 
 let configured_system () =
-  let module N = Kernel.Naming in
+  let module N = Kernel.Object_system in
   let module C = Init.Component in
   Helpers.with_temporary_directory "configured-drive" (fun path ->
       let boot name =
@@ -127,18 +127,18 @@ let configured_system () =
       let inspect () =
         let system = Helpers.condition_as_failure (boot "A") in
         let root = C.find Init.Registry.provision system |> Option.get in
-        let borrow = Handle.borrow root in
+        let borrow = Protocols.Handle.borrow root in
         Fun.protect
           ~finally:(fun () -> C.release system)
           (fun () ->
             let lookup path = Helpers.condition_as_failure (N.Path.lookup root path) in
             let head = lookup N.Path.("system" @/ "A" @/ "branch" @/ "master" @/ this) in
-            Handle.releasing head (fun () ->
+            Protocols.Handle.releasing head (fun () ->
                 Alcotest.(check bool)
                   "master head" true
                   (Option.is_some (Protocols.Addressable.from head)) );
             let service = lookup N.Path.("system" @/ "service" @/ "listener" @/ this) in
-            Handle.releasing service (fun () ->
+            Protocols.Handle.releasing service (fun () ->
                 let dir = Protocols.Directory.from service |> Option.get in
                 let workers = Protocols.Directory.list dir |> Helpers.condition_as_failure in
                 Alcotest.(check int) "no endpoints" 0 (BatFingerTree.size workers) ) );

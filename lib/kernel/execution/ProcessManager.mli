@@ -5,12 +5,12 @@ open Abstract.ProcessManager
     it returns. Release every copy on partial acquisition or launch failure. *)
 val spawn_with :
   (module PROCESS_MANAGER) ->
-  Handle.t list ->
-  (Handle.t list -> entry_point) ->
+  Protocols.Handle.t list ->
+  (Protocols.Handle.t list -> entry_point) ->
   (process, Concepts.Condition.condition) result
 
 val name : process -> string
 
 (** Publish the process under its object identity until the owner withdraws it.
     Both handles must remain valid until withdrawal. *)
-val register : Handle.t -> process -> (unit -> unit, Concepts.Condition.condition) result
+val register : Protocols.Handle.t -> process -> (unit -> unit, Concepts.Condition.condition) result

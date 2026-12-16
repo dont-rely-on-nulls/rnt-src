@@ -34,7 +34,7 @@ let value = Alcotest.testable pp_value Concepts.Value.equal
 (* the titles a relation of books holds, in order *)
 let titles relation =
   let open Utilities.Result in
-  let* _, tuples = Protocols.Relation.read relation in
+  let* _, tuples = Kernel.Object_system.Protocols.Relation.read relation in
   Ok
     ( tuples
     |> List.map (fun tuple -> BatMap.String.find "title" tuple.Concepts.Tuple.attributes)
@@ -54,7 +54,7 @@ module Storage = struct
 
   module Make (S : Abstract.Storage.STORAGE) (C : CONFIGURATOR) = struct
     module SI = Kernel.Persistence.Storage.Make (S)
-    module SR = Kernel.Relations.SubstantialRelation.Make (S)
+    module SR = Kernel.Object_system.Relations.SubstantialRelation.Make (S)
 
     let connect term =
       let open Utilities.Result in
@@ -71,7 +71,7 @@ module Storage = struct
       let description =
         BatMap.String.of_list
           (List.map
-             (fun a -> a, {Protocols.Schematics.domain= "string"; provenance= []})
+             (fun a -> a, {Kernel.Object_system.Protocols.Schematics.domain= "string"; provenance= []})
              attributes )
       in
       let* value = SI.with_transaction conn (fun tx -> SR.store tx description tuples) in
@@ -99,6 +99,6 @@ let root ?(evaluators = ["fol", Evaluators.FOL.make ()]) () =
   at_exit (fun () ->
       LMDB.disconnect connection;
       try recursively_remove directory with Sys_error _ -> () );
-  let* root = Kernel.Naming.ObjectManager.create ~evaluators () in
+  let* root = Kernel.Object_system.ObjectManager.create ~evaluators () in
   let* () = Drive.mount root "A" connection in
   Ok root
