@@ -1,5 +1,5 @@
 type handler = in_channel -> out_channel -> unit
-type t = {run: Abstract.ProcessManager.entry_point; close: unit -> unit}
+type t = {run: Kernel.Object_system.Process.entry_point; close: unit -> unit}
 
 let run t = t.run
 let close t = t.close ()

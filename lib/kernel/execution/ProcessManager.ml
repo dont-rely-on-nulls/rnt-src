@@ -1,5 +1,5 @@
 open Object_system
-open Abstract.ProcessManager
+open Object_system.Process
 
 let spawn_with (module Manager : PROCESS_MANAGER) handles run =
   let release = List.iter Protocols.Handle.release in
@@ -32,7 +32,8 @@ let spawn_with (module Manager : PROCESS_MANAGER) handles run =
   in
   acquire [] handles
 
-let name process = Protocols.Handle.hash (Protocols.Handle.from process) |> Concepts.Hash.to_hum_string
+let name process =
+  Protocols.Handle.hash (Protocols.Handle.from process) |> Concepts.Hash.to_hum_string
 
 let register directory process =
   ObjectManager.publish directory (name process) (Protocols.Handle.from process)

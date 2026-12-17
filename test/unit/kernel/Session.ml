@@ -5,9 +5,9 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
   open Alcotest
   module H = Helpers.Storage.Make (S) (C)
   module Drive = Rnt.Kernel.Branches.Drive.Make (S)
-  module B = Rnt.Kernel.Object_system.Branches.Branch.Make (S)
-  module M = Rnt.Kernel.Object_system.Branches.Multigroup.Make (S)
-  module Session = Rnt.Kernel.Object_system.Sessions.Session.Make (S)
+  module B = Rnt.Kernel.Object_system.Branch.Make (S)
+  module M = Rnt.Kernel.Object_system.Multigroup.Make (S)
+  module Session = Rnt.Kernel.Object_system.Session.Make (S)
 
   let address handle =
     let open Utilities.Result in
@@ -30,7 +30,9 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
           let session = Session.make conn {Protocols.Session.snapshot= tip} in
           let session = Protocols.Handle.autorelease session in
           let* _ =
-            update root ("system" @/ "session" @/ this) "client" None (Protocols.Handle.copy session)
+            update root
+              ("system" @/ "session" @/ this)
+              "client" None (Protocols.Handle.copy session)
           in
           let library =
             "system" @/ "session" @/ "client" @/ "branch" @/ "multigroup" @/ "library" @/ this
@@ -65,7 +67,8 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
     in
     let released borrow =
       let handle = borrow () in
-      Option.iter Protocols.Handle.release handle; Option.is_none handle
+      Option.iter Protocols.Handle.release handle;
+      Option.is_none handle
     in
     check bool "fixture released root" true (released borrow_root);
     check bool "fixture released session" true (released borrow_session);
@@ -100,7 +103,7 @@ module Ephemeral = struct
     handle, destroyed
 
   let session () =
-    let session = Rnt.Kernel.Object_system.Sessions.Session.ephemeral () in
+    let session = Rnt.Kernel.Object_system.Session.ephemeral () in
     match Protocols.Session.from session with
     | Some interface -> session, interface
     | None -> fail "an ephemeral session speaks the session protocol"
@@ -140,8 +143,10 @@ module Ephemeral = struct
 
   let within () =
     let session, _ = session () in
-    let outside = Rnt.Kernel.Object_system.Sessions.Session.current () in
-    let inside = Rnt.Kernel.Object_system.Sessions.Session.within session Rnt.Kernel.Object_system.Sessions.Session.current in
+    let outside = Rnt.Kernel.Object_system.Session.current () in
+    let inside =
+      Rnt.Kernel.Object_system.Session.within session Rnt.Kernel.Object_system.Session.current
+    in
     let same = Option.fold ~none:false ~some:(fun h -> Protocols.Handle.equal h session) inside in
     Protocols.Handle.release session;
     check bool "no session outside" true (Option.is_none outside);

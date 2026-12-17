@@ -107,7 +107,8 @@ class ephemeral_relation ?program ?decide description value modes enumerate inpu
   end
 
 let instantiate ?(inputs = []) ?program ?decide ~modes description value enumerate =
-  new ephemeral_relation ?program ?decide description value modes enumerate inputs |> Protocols.Handle.make
+  new ephemeral_relation ?program ?decide description value modes enumerate inputs
+  |> Protocols.Handle.make
 
 let literal description tuples =
   instantiate description
@@ -137,7 +138,8 @@ let enumerate_owned relation =
            end )
 
 let asking f relation =
-  Protocols.Handle.releasing relation (fun () -> Result.bind (Protocols.Relation.require relation) f)
+  Protocols.Handle.releasing relation (fun () ->
+      Result.bind (Protocols.Relation.require relation) f )
 
 let generated ?program ?within name description value =
   let invoking f () =
@@ -154,7 +156,9 @@ let generated ?program ?within name description value =
     description value (invoking enumerate_owned)
 
 let of_program ?within description program =
-  generated ~program ?within (Protocols.Handle.to_string program) description (temporary description)
+  generated ~program ?within
+    (Protocols.Handle.to_string program)
+    description (temporary description)
 
 module Make (S : Abstract.Storage.STORAGE) = struct
   module SI = Persistence.Storage.Make (S)
@@ -175,7 +179,7 @@ module Make (S : Abstract.Storage.STORAGE) = struct
     match bind with
     | None -> Ok (restore record description)
     | Some {root; within} ->
-        let* program = Execution.Program.load root ~evaluator:record.pointer.evaluator ~source in
+        let* program = Program.load root ~evaluator:record.pointer.evaluator ~source in
         Ok (restore ~program ~within record description)
 
   let store tx ~name ~evaluator ~source description =
@@ -188,7 +192,7 @@ module Make (S : Abstract.Storage.STORAGE) = struct
 
   let persist connection ~name program description =
     let open Utilities.Result in
-    let* {Execution.Program.evaluator; source; _} = Execution.Program.require program in
+    let* {Program.evaluator; source; _} = Program.require program in
     SI.with_transaction connection (fun tx ->
         let* record = store tx ~name ~evaluator ~source description in
         Ok (restore ~program record description) )

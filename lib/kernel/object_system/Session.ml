@@ -22,7 +22,8 @@ class spaces =
       Option.iter Protocols.Handle.release (swap ())
 
     method private vacate =
-      Atomic.exchange spaces BatMap.String.empty |> BatMap.String.iter (fun _ -> Protocols.Handle.release)
+      Atomic.exchange spaces BatMap.String.empty
+      |> BatMap.String.iter (fun _ -> Protocols.Handle.release)
   end
 
 class ephemeral =
@@ -38,7 +39,9 @@ class ephemeral =
     method list : (string BatFingerTree.t, Concepts.Condition.condition) result =
       Ok BatFingerTree.empty
 
-    method find (_ : string) : (Protocols.Handle.t option, Concepts.Condition.condition) result = Ok None
+    method find (_ : string) : (Protocols.Handle.t option, Concepts.Condition.condition) result =
+      Ok None
+
     method protocols = Protocols.[Directory.make self; Session.make self]
     method destroy = self#vacate
   end
@@ -47,7 +50,7 @@ let ephemeral () = Protocols.Handle.make (new ephemeral)
 
 module Make (S : Abstract.Storage.STORAGE) = struct
   module SI = Persistence.Storage.Make (S)
-  module B = Branches.Branch.Make (S)
+  module B = Branch.Make (S)
 
   class session storage state =
     object (self)

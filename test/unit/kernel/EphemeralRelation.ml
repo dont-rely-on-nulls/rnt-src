@@ -2,7 +2,7 @@ open Rnt.Kernel.Object_system
 open Alcotest
 module Concepts = Rnt.Concepts
 module Protocols = Rnt.Kernel.Object_system.Protocols
-module Ephemeral = Rnt.Kernel.Object_system.Relations.EphemeralRelation
+module Ephemeral = Rnt.Kernel.Object_system.EphemeralRelation
 
 let member n =
   { Concepts.Tuple.type_= "example";
@@ -19,7 +19,8 @@ let make ?inputs ?(value = temporary) members =
   Ephemeral.instantiate ?inputs description value
     ~modes:(fun () -> Ok [Concepts.(Mode.mode [] (Cardinality.bounded (List.length members)))])
     (fun () ->
-      Ok (Rnt.Kernel.Object_system.Relations.Generator.cursor_of (fun ~yield -> List.iter yield members; Ok ())) )
+      Ok
+        (Rnt.Kernel.Object_system.Generator.cursor_of (fun ~yield -> List.iter yield members; Ok ())) )
 
 let over ?value members = Protocols.Handle.autorelease (make ?value members)
 
@@ -28,7 +29,7 @@ let endless () =
     ~modes:(fun () -> Ok [Concepts.(Mode.mode [] Cardinality.Countable)])
     (fun () ->
       Ok
-        (Rnt.Kernel.Object_system.Relations.Generator.cursor_of (fun ~yield ->
+        (Rnt.Kernel.Object_system.Generator.cursor_of (fun ~yield ->
              let rec from n =
                yield (member n);
                from (n + 1)
@@ -134,7 +135,10 @@ let releasing_releases_its_inputs () =
   check bool "and released with it" true !released
 
 let fixture_cleanup () =
-  let borrowed = Protocols.Handle.with_autorelease (fun () -> List.map Protocols.Handle.borrow [over []; endless ()]) in
+  let borrowed =
+    Protocols.Handle.with_autorelease (fun () ->
+        List.map Protocols.Handle.borrow [over []; endless ()] )
+  in
   List.iter (fun borrow -> check bool "fixture released" true (Option.is_none (borrow ()))) borrowed
 
 let suites () =

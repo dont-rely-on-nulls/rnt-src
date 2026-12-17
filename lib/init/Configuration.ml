@@ -7,7 +7,7 @@ module Error = struct
       ("name" |=| Concepts.Value.String name)
 end
 
-module Process = Kernel.Object_system.Execution.Process.Make (Backend.UnixStop)
+module Process = Kernel.Object_system.Process.Make (Backend.UnixStop)
 module Supervisor = Supervision.Make (Process)
 module TCP = Listeners.Transport (Backend.Transport.TCP)
 module UnixDomain = Listeners.Transport (Backend.Transport.UnixDomain)

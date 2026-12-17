@@ -1,7 +1,7 @@
-open Execution
 open Object_system
+open Execution
 
-let within (module Manager : Abstract.ProcessManager.PROCESS_MANAGER) session =
+let within (module Manager : Object_system.Process.PROCESS_MANAGER) session =
   let module Scoped = struct
     let spawn entry =
       ProcessManager.spawn_with
@@ -9,7 +9,7 @@ let within (module Manager : Abstract.ProcessManager.PROCESS_MANAGER) session =
         [Protocols.Handle.from session]
         (fun handles ~stop ->
           match handles with
-          | [session] -> Object_system.Sessions.Session.within session (fun () -> entry ~stop)
+          | [session] -> Session.within session (fun () -> entry ~stop)
           | _ -> assert false )
   end in
-  (module Scoped : Abstract.ProcessManager.PROCESS_MANAGER)
+  (module Scoped : Object_system.Process.PROCESS_MANAGER)

@@ -12,14 +12,14 @@ let shelf = K.Sessions.Scope.path library "shelf"
 let s v = C.Value.String v
 let title = BatMap.String.singleton "title" {P.Schematics.domain= "string"; provenance= []}
 let book t = {C.Tuple.type_= "book"; attributes= BatMap.String.singleton "title" (s t)}
-let literal titles = K.Object_system.Relations.EphemeralRelation.literal title (List.map book titles)
+let literal titles = K.Object_system.EphemeralRelation.literal title (List.map book titles)
 let books titles = Protocols.Handle.autorelease (literal titles)
 let titles relation = Protocols.Handle.releasing relation (fun () -> ok (Helpers.titles relation))
 let read root path = titles (ok (K.Object_system.Path.lookup root path))
 
 (* shelf is a stored FOL program reading book where it is stored *)
 let stored_program program =
-  Protocols.Handle.autorelease (K.Object_system.Relations.EphemeralRelation.of_program title program)
+  Protocols.Handle.autorelease (K.Object_system.EphemeralRelation.of_program title program)
 
 let shelved () =
   stored_program Rnt.Evaluators.FOL.(program (Base (K.Sessions.Scope.path library "book")))
@@ -68,7 +68,8 @@ let a_batch_is_one_successor () =
 let unbinding_removes_a_relation () =
   let root = fresh ["Codd"] in
   publish root ["shelf", None];
-  check bool "shelf is gone" true (Result.is_error (K.Object_system.Path.lookup root (under master shelf)));
+  check bool "shelf is gone" true
+    (Result.is_error (K.Object_system.Path.lookup root (under master shelf)));
   check (list Helpers.value) "book stays"
     [s "Codd"]
     (read root (under master (K.Sessions.Scope.path library "book")))
@@ -111,15 +112,15 @@ let a_scope_reads_names_from_its_home () =
   check (option string) "but not another relation's" None
     (K.Sessions.Scope.attribute library "book" "shelf:title")
 
-type K.Object_system.Execution.Program.kind += Title of string | Endless | Shout of K.Object_system.Path.t
+type K.Object_system.Program.kind += Title of string | Endless | Shout of K.Object_system.Path.t
 
 let endless () =
-  K.Object_system.Relations.EphemeralRelation.instantiate title
+  K.Object_system.EphemeralRelation.instantiate title
     ~modes:(fun () -> Ok [C.(Mode.mode [] Cardinality.Countable)])
-    (K.Object_system.Relations.EphemeralRelation.temporary title)
+    (K.Object_system.EphemeralRelation.temporary title)
     (fun () ->
       Ok
-        (K.Object_system.Relations.Generator.cursor_of (fun ~yield ->
+        (K.Object_system.Generator.cursor_of (fun ~yield ->
              let rec from n =
                yield (book (string_of_int n));
                from (n + 1)
@@ -173,7 +174,7 @@ let with_toys ?evaluations root =
           (Some (toy ?evaluations ())) ) )
 
 let toy_program ?root evaluator source =
-  K.Object_system.Execution.Program.make ?root ~evaluator ~source (parse source)
+  K.Object_system.Program.make ?root ~evaluator ~source (parse source)
 
 let run root program =
   Result.bind (P.Executable.require program) (fun executable ->
@@ -286,7 +287,9 @@ let a_denial_binds_an_attribute () =
     (read root (under master (K.Sessions.Scope.path library "book")))
 
 let fixture_releases_books () =
-  let borrow = Protocols.Handle.with_autorelease (fun () -> Protocols.Handle.borrow (books ["Date"])) in
+  let borrow =
+    Protocols.Handle.with_autorelease (fun () -> Protocols.Handle.borrow (books ["Date"]))
+  in
   check bool "fixture released books" true (Option.is_none (borrow ()))
 
 let fixture_releases_root () =

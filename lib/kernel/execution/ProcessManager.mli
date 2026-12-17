@@ -1,5 +1,5 @@
 open Object_system
-open Abstract.ProcessManager
+open Object_system.Process
 
 (** Copy all capabilities before launch. The worker borrows the copies until
     it returns. Release every copy on partial acquisition or launch failure. *)

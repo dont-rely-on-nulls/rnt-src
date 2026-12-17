@@ -48,7 +48,9 @@ let walking ?missing f g handle path =
   Protocols.Handle.with_autorelease (fun () ->
       begin match path with
       | [] -> (
-        match Protocols.Handle.copy handle with Some copy -> g copy | None -> Error (Error.unheld path) )
+        match Protocols.Handle.copy handle with
+        | Some copy -> g copy
+        | None -> Error (Error.unheld path) )
       | _ -> walk handle path
       end
       |> Result.map_error
@@ -164,7 +166,8 @@ let diff a b =
         let* x = find a name in
         let* y = find b name in
         Fun.protect
-          ~finally:(fun () -> List.iter Protocols.Handle.release (Option.to_list x @ Option.to_list y))
+          ~finally:(fun () ->
+            List.iter Protocols.Handle.release (Option.to_list x @ Option.to_list y) )
           (fun () ->
             match x, y with
             | None, None -> Ok []

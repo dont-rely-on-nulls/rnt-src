@@ -3,7 +3,7 @@ open Rnt
 open Alcotest
 open Protocols
 module C = Rnt.Init.Component
-module Native = Rnt.Kernel.Object_system.Execution.Process.Make (Backend.UnixStop)
+module Native = Rnt.Kernel.Object_system.Process.Make (Backend.UnixStop)
 
 let exercise fail_at count =
   let events = ref [] in
@@ -205,7 +205,9 @@ let service_identity () =
       Helpers.refuses "duplicate service" "name-taken" (S.start ~root services);
       check bool "original still running" true (Process.state process = Process.Running);
       let replacement = N.Namespace.make () in
-      let reference = Protocols.Handle.autorelease (Protocols.Handle.copy replacement |> Option.get) in
+      let reference =
+        Protocols.Handle.autorelease (Protocols.Handle.copy replacement |> Option.get)
+      in
       check bool "replace registration" true
         ( N.Path.update root
             N.Path.("system" @/ "service" @/ this)
@@ -223,7 +225,7 @@ let service_identity () =
 let session_scope () =
   let module K = Rnt.Kernel in
   let module Sessions = K.Sessions in
-  let session = K.Object_system.Sessions.Session.ephemeral () in
+  let session = K.Object_system.Session.ephemeral () in
   let borrow = Protocols.Handle.borrow session in
   let identity = Protocols.Handle.hash session in
   let module Scoped =
@@ -232,7 +234,7 @@ let session_scope () =
   let observed = Atomic.make false in
   let program ~stop =
     stop.Abstract.Stop.await ();
-    let current = K.Object_system.Sessions.Session.current () |> Option.get in
+    let current = K.Object_system.Session.current () |> Option.get in
     Atomic.set observed (Concepts.Hash.hash_equals identity (Protocols.Handle.hash current));
     Ok ()
   in
@@ -243,7 +245,7 @@ let session_scope () =
       check bool "worker returned" true (Process.wait p = Process.Returned);
       check bool "session visible in worker" true (Atomic.get observed) );
   check bool "session released" true (Option.is_none (borrow ()));
-  check bool "caller unchanged" true (Option.is_none (K.Object_system.Sessions.Session.current ()))
+  check bool "caller unchanged" true (Option.is_none (K.Object_system.Session.current ()))
 
 let activation_exception () =
   let released = ref false in

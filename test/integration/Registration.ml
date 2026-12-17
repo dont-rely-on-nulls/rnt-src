@@ -5,9 +5,9 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
   open Alcotest
   module H = Helpers.Storage.Make (S) (C)
   module Drive = Kernel.Branches.Drive.Make (S)
-  module B = Kernel.Object_system.Branches.Branch.Make (S)
-  module M = Kernel.Object_system.Branches.Multigroup.Make (S)
-  module E = Kernel.Object_system.Relations.EphemeralRelation.Make (S)
+  module B = Kernel.Object_system.Branch.Make (S)
+  module M = Kernel.Object_system.Multigroup.Make (S)
+  module E = Kernel.Object_system.EphemeralRelation.Make (S)
 
   let book =
     Kernel.Object_system.Path.(

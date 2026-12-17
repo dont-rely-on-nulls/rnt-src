@@ -10,14 +10,14 @@ val entry_point :
   Protocols.Handle.t list ->
   within:Protocols.Handle.t ->
   consume:(stop:Abstract.Stop.t -> Protocols.Handle.t -> (unit, Concepts.Condition.condition) result) ->
-  Abstract.ProcessManager.entry_point
+  Object_system.Process.entry_point
 
 (** Launch with independent references to the executable, directory and
     inputs. An evaluator root captured by a program remains system-owned. *)
 val spawn :
-  (module Abstract.ProcessManager.PROCESS_MANAGER) ->
+  (module Object_system.Process.PROCESS_MANAGER) ->
   Executable.t Protocols.Handle.interface ->
   Protocols.Handle.t list ->
   within:Protocols.Handle.t ->
   consume:(stop:Abstract.Stop.t -> Protocols.Handle.t -> (unit, Concepts.Condition.condition) result) ->
-  (Abstract.ProcessManager.process, Concepts.Condition.condition) result
+  (Object_system.Process.process, Concepts.Condition.condition) result

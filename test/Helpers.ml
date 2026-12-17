@@ -54,7 +54,7 @@ module Storage = struct
 
   module Make (S : Abstract.Storage.STORAGE) (C : CONFIGURATOR) = struct
     module SI = Kernel.Persistence.Storage.Make (S)
-    module SR = Kernel.Object_system.Relations.SubstantialRelation.Make (S)
+    module SR = Kernel.Object_system.SubstantialRelation.Make (S)
 
     let connect term =
       let open Utilities.Result in
@@ -71,7 +71,8 @@ module Storage = struct
       let description =
         BatMap.String.of_list
           (List.map
-             (fun a -> a, {Kernel.Object_system.Protocols.Schematics.domain= "string"; provenance= []})
+             (fun a ->
+               a, {Kernel.Object_system.Protocols.Schematics.domain= "string"; provenance= []} )
              attributes )
       in
       let* value = SI.with_transaction conn (fun tx -> SR.store tx description tuples) in

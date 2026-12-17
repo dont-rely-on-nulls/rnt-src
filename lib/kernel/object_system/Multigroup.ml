@@ -1,13 +1,13 @@
 module Make (S : Abstract.Storage.STORAGE) = struct
   module SI = Persistence.Storage.Make (S)
-  module R = Relations.SubstantialRelation.Make (S)
-  module E = Relations.EphemeralRelation.Make (S)
+  module R = SubstantialRelation.Make (S)
+  module E = EphemeralRelation.Make (S)
 
   (* A relation as a multigroup holds it. *)
   module Entry = struct
-    module Stored = Relations.EphemeralRelation.Persisted.Representation
+    module Stored = EphemeralRelation.Persisted.Representation
 
-    type t = Substantial of R.t | Ephemeral of Relations.EphemeralRelation.Persisted.t
+    type t = Substantial of R.t | Ephemeral of EphemeralRelation.Persisted.t
 
     let encode = function
       | Substantial relation -> R.encode relation
@@ -35,7 +35,7 @@ module Make (S : Abstract.Storage.STORAGE) = struct
     let admit name h =
       let open Utilities.Result in
       let address entry = Concepts.Hash.hash_of_blob (encode entry) in
-      match Execution.Program.image h with
+      match Program.image h with
       | Some {evaluator; source; _} ->
           let* description = Protocols.Relation.heading h in
           Ok
@@ -185,8 +185,8 @@ module Make (S : Abstract.Storage.STORAGE) = struct
 
   let through_program ?bind relation f =
     let open Utilities.Result in
-    match Execution.Program.image relation, bind with
-    | Some _, Some {Relations.EphemeralRelation.within; _} ->
+    match Program.image relation, bind with
+    | Some _, Some {EphemeralRelation.within; _} ->
         let* executable = Protocols.Executable.require relation in
         let* result = Protocols.Executable.invoke executable [] ~within in
         Protocols.Handle.releasing result (fun () -> f result)
@@ -224,7 +224,9 @@ module Make (S : Abstract.Storage.STORAGE) = struct
               let* _ = SI.store_blob tx (encode multigroup') in
               trees tx multigroup' )
         in
-        new multigroup ?bind storage multigroup' schemas' denials' |> Protocols.Handle.make |> Result.ok
+        new multigroup ?bind storage multigroup' schemas' denials'
+        |> Protocols.Handle.make
+        |> Result.ok
 
       method check =
         let open Utilities.Result in

@@ -1,4 +1,6 @@
-val mixture_of : 'a -> (('a -> Protocols.Handle.t) -> 'a -> Protocols.Handle.protocol list) -> Protocols.Handle.t
+val mixture_of :
+  'a -> (('a -> Protocols.Handle.t) -> 'a -> Protocols.Handle.protocol list) -> Protocols.Handle.t
+
 val mixture : Protocols.Handle.protocol list -> Protocols.Handle.t
 
 module Directory : sig
@@ -24,7 +26,9 @@ end
 
 module Associative : sig
   val of_properties :
-    (string * (Protocols.Handle.t option -> (Protocols.Handle.t, Concepts.Condition.condition) result)) list ->
+    ( string
+    * (Protocols.Handle.t option -> (Protocols.Handle.t, Concepts.Condition.condition) result) )
+    list ->
     Protocols.Handle.protocol
 
   val update_only :
@@ -50,7 +54,10 @@ module Associative : sig
 
     (** a value bound under a key is stored as its [admission]. *)
     val make :
-      admit:(string -> Protocols.Handle.t -> (S.transaction admission, Concepts.Condition.condition) result) ->
+      admit:
+        (string ->
+        Protocols.Handle.t ->
+        (S.transaction admission, Concepts.Condition.condition) result ) ->
       storage:S.connection ->
       constructor:(Tree.node -> (Protocols.Handle.t, Concepts.Condition.condition) result) ->
       node:Tree.node ->

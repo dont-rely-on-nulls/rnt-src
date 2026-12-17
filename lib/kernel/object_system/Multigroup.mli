@@ -4,7 +4,7 @@ module Make (S : Abstract.Storage.STORAGE) : sig
   include Persistence.Merkle.VALUE
 
   val load :
-    ?bind:Relations.EphemeralRelation.binding ->
+    ?bind:EphemeralRelation.binding ->
     S.connection ->
     t ->
     (Protocols.Handle.t, Concepts.Condition.condition) result

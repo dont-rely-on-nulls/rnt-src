@@ -11,8 +11,8 @@ end
 let letter name = String.length name = 1 && name.[0] >= 'A' && name.[0] <= 'Z'
 
 module Make (S : Abstract.Storage.STORAGE) = struct
-  module BM = Object_system.Branches.BranchManager.Make (S)
-  module B = Object_system.Branches.Branch.Make (S)
+  module BM = BranchManager.Make (S)
+  module B = Branch.Make (S)
 
   let mount root name conn =
     let open Utilities.Result in

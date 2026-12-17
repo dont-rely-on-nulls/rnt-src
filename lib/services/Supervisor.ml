@@ -1,7 +1,7 @@
 open Kernel.Object_system
 open Kernel.Execution
 
-module Make (Manager : Abstract.ProcessManager.PROCESS_MANAGER) = struct
+module Make (Manager : Kernel.Object_system.Process.PROCESS_MANAGER) = struct
   let start ~root services =
     let open Utilities.Result in
     let cleanup = ref [] in

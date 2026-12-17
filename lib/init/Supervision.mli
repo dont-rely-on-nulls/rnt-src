@@ -1,6 +1,6 @@
 open Kernel.Object_system
 
-module Make (_ : Abstract.ProcessManager.PROCESS_MANAGER) : sig
+module Make (_ : Kernel.Object_system.Process.PROCESS_MANAGER) : sig
   type t
 
   val provision : (t, Services.Service.t) Component.provision

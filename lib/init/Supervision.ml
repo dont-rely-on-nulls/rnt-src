@@ -1,4 +1,4 @@
-module Make (Manager : Abstract.ProcessManager.PROCESS_MANAGER) = struct
+module Make (Manager : Kernel.Object_system.Process.PROCESS_MANAGER) = struct
   module Supervisor = Services.Supervisor.Make (Manager)
 
   type t = Services.Service.t BatFingerTree.t

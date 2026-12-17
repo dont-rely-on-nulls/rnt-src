@@ -1,1 +1,1 @@
-type t = {name: string; workers: Abstract.ProcessManager.entry_point BatFingerTree.t}
+type t = {name: string; workers: Kernel.Object_system.Process.entry_point BatFingerTree.t}

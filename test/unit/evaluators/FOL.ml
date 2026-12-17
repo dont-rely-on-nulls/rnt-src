@@ -92,7 +92,7 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
       [["name", Concepts.Value.String "Alaric"]]
       (bindings projected)
 
-  module E = Kernel.Object_system.Relations.EphemeralRelation.Make (S)
+  module E = Kernel.Object_system.EphemeralRelation.Make (S)
 
   let store conn term = E.persist conn ~name:"stored" (Rnt.Evaluators.FOL.program term) heading
 
@@ -139,7 +139,7 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
         let* system = namespace ["evaluator", evaluators] in
         let* root = namespace ["system", system] in
         let* within = namespace ["employee", relation] in
-        Kernel.Object_system.Relations.EphemeralRelation.of_program ~within heading
+        Kernel.Object_system.EphemeralRelation.of_program ~within heading
           (Rnt.Evaluators.FOL.program ~root names)
         |> drain
       end
@@ -175,7 +175,8 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
           H.relation conn ["name"; "age"] [employee "Alaric" 42; employee "Brunhild" 30]
         in
         let* result = eval (directory ["employee", relation]) term in
-        Protocols.Handle.releasing result (fun () -> Result.bind (Protocols.Relation.require result) f)
+        Protocols.Handle.releasing result (fun () ->
+            Result.bind (Protocols.Relation.require result) f )
       end
       |> Helpers.condition_as_failure
     in
@@ -203,7 +204,7 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
 
   let indexed ?(scanned = ref false) ?(looked = ref []) modes =
     let cursor tuples =
-      Kernel.Object_system.Relations.Generator.cursor_of (fun ~yield -> List.iter yield tuples; Ok ())
+      Kernel.Object_system.Generator.cursor_of (fun ~yield -> List.iter yield tuples; Ok ())
     in
     let schema domain = {Protocols.Schematics.domain; provenance= []} in
     Kernel.Object_system.Prototype.mixture
@@ -299,7 +300,8 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
     in
     let asking term f =
       run term (fun result ->
-          Protocols.Handle.releasing result (fun () -> Result.bind (Protocols.Relation.require result) f) )
+          Protocols.Handle.releasing result (fun () ->
+              Result.bind (Protocols.Relation.require result) f ) )
     in
     check
       (list (list (pair string Helpers.value)))
@@ -379,11 +381,11 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
           attributes= BatMap.String.singleton "value" (Concepts.Value.Integer n) };
       count ~yield (n + 1)
     in
-    Kernel.Object_system.Relations.EphemeralRelation.instantiate description
+    Kernel.Object_system.EphemeralRelation.instantiate description
       ~modes:(fun () -> Ok [Concepts.(Mode.mode [] Cardinality.Countable)])
-      (Kernel.Object_system.Relations.EphemeralRelation.temporary description)
+      (Kernel.Object_system.EphemeralRelation.temporary description)
       (fun () ->
-        Ok (Kernel.Object_system.Relations.Generator.cursor_of ~finally:(fun () -> closed := true) (count 0)) )
+        Ok (Kernel.Object_system.Generator.cursor_of ~finally:(fun () -> closed := true) (count 0)) )
 
   let values source =
     Rnt.Evaluators.FOL.(execute (Project (Base source, BatFingerTree.singleton "value")))
@@ -429,10 +431,10 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
         end
     in
     let relation =
-      Kernel.Object_system.Relations.EphemeralRelation.instantiate ~inputs:[tracker] heading
+      Kernel.Object_system.EphemeralRelation.instantiate ~inputs:[tracker] heading
         ~modes:(fun () -> Ok [])
-        (Kernel.Object_system.Relations.EphemeralRelation.temporary heading)
-        (fun () -> Ok (Kernel.Object_system.Relations.Generator.cursor_of (fun ~yield:_ -> Ok ())))
+        (Kernel.Object_system.EphemeralRelation.temporary heading)
+        (fun () -> Ok (Kernel.Object_system.Generator.cursor_of (fun ~yield:_ -> Ok ())))
     in
     let result = Rnt.Evaluators.FOL.(execute (Base relation)) |> Helpers.condition_as_failure in
     check bool "the relation in the plan lives as long as the result" false !released;

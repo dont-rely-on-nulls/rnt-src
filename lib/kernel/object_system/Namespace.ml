@@ -1,4 +1,7 @@
-type binding = {owner: Protocols.Handle.t; identity: Concepts.Hash.hash; borrow: unit -> Protocols.Handle.t option}
+type binding =
+  { owner: Protocols.Handle.t;
+    identity: Concepts.Hash.hash;
+    borrow: unit -> Protocols.Handle.t option }
 
 let release binding = Protocols.Handle.release binding.owner
 
@@ -25,7 +28,8 @@ class namespace =
                 | None -> BatMap.remove key entries
                 | Some (identity, h) ->
                     let owner = Protocols.Handle.move h in
-                    BatMap.add key {owner; identity; borrow= Protocols.Handle.borrow owner} entries );
+                    BatMap.add key {owner; identity; borrow= Protocols.Handle.borrow owner} entries
+                );
               true, previous
             end
             else false, None )

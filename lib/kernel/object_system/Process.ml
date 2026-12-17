@@ -1,3 +1,10 @@
+type entry_point = stop:Abstract.Stop.t -> (unit, Concepts.Condition.condition) result
+type process = Protocols.Process.t Protocols.Handle.interface
+
+module type PROCESS_MANAGER = sig
+  val spawn : entry_point -> (process, Concepts.Condition.condition) result
+end
+
 module Error = struct
   open Concepts.Condition
 
@@ -7,7 +14,7 @@ module Error = struct
       & "backtrace" |=| Concepts.Value.String (Printexc.raw_backtrace_to_string backtrace) )
 end
 
-class process thread request_stop (exit : Protocols.Process.outcome option Atomic.t) =
+class thread_process thread request_stop (exit : Protocols.Process.outcome option Atomic.t) =
   object (self)
     inherit Management.Lifecycle.counted
     inherit Management.Identity.of_id
@@ -46,7 +53,7 @@ module Make (Stop : Abstract.Stop.SOURCE) = struct
       | thread -> thread
       | exception e -> Stop.release signal; raise e
     in
-    Protocols.Handle.make (new process thread (fun () -> Stop.request signal) exit)
+    Protocols.Handle.make (new thread_process thread (fun () -> Stop.request signal) exit)
 
   let spawn program =
     match launch program with

@@ -2,5 +2,8 @@
     out run their stored programs by the evaluators under [root]. *)
 module Make (S : Abstract.Storage.STORAGE) : sig
   val make :
-    ?root:Protocols.Handle.t -> S.connection -> string -> (Protocols.Handle.t, Concepts.Condition.condition) result
+    ?root:Protocols.Handle.t ->
+    S.connection ->
+    string ->
+    (Protocols.Handle.t, Concepts.Condition.condition) result
 end
