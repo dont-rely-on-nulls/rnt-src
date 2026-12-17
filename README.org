@@ -88,7 +88,7 @@ object tree. If you can name it, you can reach it:
 Path.lookup root ("system" @/ "session" @/ "client" @/ "branch" @/ this)
 #+END_SRC
 
-See [[file:docs/object-system.org][docs/object-system.org]] and [[file:docs/object-taxonomy.org][docs/object-taxonomy.org]].
+See [[file:docs/init.org][system assembly and runtime ownership]], [[file:docs/object-system.org][docs/object-system.org]] and [[file:docs/object-taxonomy.org][docs/object-taxonomy.org]].
 
 ** Teach objects new tricks
 
@@ -98,12 +98,12 @@ your own code can declare a new protocol and build objects that speak
 it alongside the built-in ones:
 
 #+BEGIN_SRC ocaml
-type Protocols.Handle.protocol += Describable of < describe : string >
+type Kernel.Object_system.Protocols.Handle.protocol += Describable of < describe : string >
 
 let staff =
-  Kernel.Prototype.mixture
+  Kernel.Object_system.Prototype.mixture
     [ Describable (object method describe = "everyone on payroll" end);
-      Kernel.Prototype.Directory.of_properties ["employee", employees] ]
+      Kernel.Object_system.Prototype.Directory.of_properties ["employee", employees] ]
 #+END_SRC
 
 Clients that only know =Directory= keep working. Clients that know
@@ -120,7 +120,7 @@ directory. Here is a language whose programs count the tuples of the
 relation at a path:
 
 #+BEGIN_SRC ocaml
-type Kernel.Program.kind += Count of Kernel.Path.t
+type Kernel.Object_system.Program.kind += Count of Kernel.Object_system.Path.t
 
 let heading = BatMap.String.singleton "n" {Protocols.Schematics.domain= "integer"; provenance= []}
 
@@ -128,17 +128,17 @@ let counter =
   Protocols.Evaluator.make
     (object
        method parse source =
-         Ok (Count (Kernel.Path.of_list (String.split_on_char '\\' source)))
+         Ok (Count (Kernel.Object_system.Path.of_list (String.split_on_char '\\' source)))
 
        method eval kind _inputs ~within =
          let open Utilities.Result in
          match kind with
          | Count path ->
-             let* relation = Kernel.Path.lookup within path in
+             let* relation = Kernel.Object_system.Path.lookup within path in
              let* _, tuples = Protocols.Relation.read relation in
              let n = Concepts.Value.Integer (List.length tuples) in
              Ok
-               (Kernel.EphemeralRelation.literal heading
+               (Kernel.Object_system.EphemeralRelation.literal heading
                   [{Concepts.Tuple.type_= "count"; attributes= BatMap.String.singleton "n" n}] )
          | _ -> Error Concepts.Condition.(condition "not-a-count" "Not a count program" empty)
      end )
@@ -146,7 +146,7 @@ let counter =
 
 Register it under =\system\evaluator\count=, next to the first-order
 logic evaluator that ships with RNT, and a program built with
-=Kernel.Program.make ~root ~evaluator:"count"= runs through it. See
+=Kernel.Object_system.Program.make ~root ~evaluator:"count"= runs through it. See
 [[file:docs/evaluators.org][docs/evaluators.org]].
 
 ** Bring your own storage
@@ -174,7 +174,7 @@ object lookup, so security policy can evolve on its own.
 RNT is early and its APIs will change. What works today, with tests:
 
 - content-addressed tuple storage on LMDB
-- prolly-tree indexes (chunking is still naive; see =lib/kernel/Merkle.ml=)
+- prolly-tree indexes (chunking is still naive; see =lib/kernel/persistence/Merkle.ml=)
 - branches whose earlier states stay reachable under =previous=, and
   sessions that pin a snapshot
 - programs that name their evaluator, stored as ephemeral relations and

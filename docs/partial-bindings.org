@@ -11,7 +11,7 @@ where the binding itself belongs, how RNT stores and reads its indexes,
 and what is still missing, including builds that do not fit in memory.
 
 * Why a partial binding needs an index
-A [[file:../lib/kernel/SubstantialRelation.ml][substantial relation]] keeps its tuples in a tree keyed by the hash of
+A [[file:../lib/kernel/object_system/SubstantialRelation.ml][substantial relation]] keeps its tuples in a tree keyed by the hash of
 each whole tuple.
 
 - With every attribute bound, the hash can be computed, and the answer
@@ -76,7 +76,7 @@ in a range, and [[file:../lib/concepts/Value.mli][Value]] has only =equal=, with
 between strings and integers. An index therefore answers equality
 alone, and its key holds a hash of the value rather than the value
 itself. Every key then has the same length, however long the value,
-which keeps both the nodes and their [[file:../lib/kernel/Merkle.ml][chunking]] cheap. Ranges would need
+which keeps both the nodes and their [[file:../lib/kernel/persistence/Merkle.ml][chunking]] cheap. Ranges would need
 another index, keyed by an encoding that sorts in value order, and
 modes that can state a range.
 
@@ -95,7 +95,7 @@ of each tree would give estimates later.
 
 * What RNT has
 ** Walking a range of a tree
-[[file:../lib/kernel/Merkle.ml][Merkle]] walks a tree with =foldm_left=, which takes an optional start
+[[file:../lib/kernel/persistence/Merkle.ml][Merkle]] walks a tree with =foldm_left=, which takes an optional start
 and stop.
 
 #+begin_src ocaml
@@ -162,7 +162,7 @@ A relation stored before indexes has no =indexes= field and does not
 load, as [[file:denial.org::*Multigroups from before denials][multigroups from before denials]] do not.
 
 ** Reading an index
-A substantial relation offers the [[file:../lib/protocols/Indexed.mli][Indexed]] protocol.
+A substantial relation offers the [[file:../lib/kernel/object_system/protocols/Indexed.mli][Indexed]] protocol.
 
 #+begin_src ocaml
 class type implementation = object
@@ -271,7 +271,7 @@ easy to misjudge.
   already in memory, or a lazy relation, such as the result of a query,
   read for the first time.
 
-The large read is the caller's. [[file:../lib/kernel/Scope.mli][Scope.publish]] binds whole relations and
+The large read is the caller's. [[file:../lib/kernel/sessions/Scope.mli][Scope.publish]] binds whole relations and
 FOL has no union, so adding one tuple to a stored relation means
 reading all of it into a literal first.
 
@@ -289,7 +289,7 @@ and to each of its indexes, reading only the change, and =publish= would
 take one in place of a whole relation.
 
 * Reuse for maintenance and checking
-Views in RNT are [[file:../lib/kernel/EphemeralRelation.ml][ephemeral relations]], and [[file:maintenance.org][incremental maintenance]]
+Views in RNT are [[file:../lib/kernel/object_system/EphemeralRelation.ml][ephemeral relations]], and [[file:maintenance.org][incremental maintenance]]
 would materialize them. Each piece above is one that maintenance and
 incremental checking need.
 

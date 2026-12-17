@@ -85,7 +85,7 @@ branch head being read, cannot be modified until the handle closes.
 
 * What exists today
 Each object carries its own lifecycle, one of the classes in
-[[file:../lib/kernel/Lifecycle.mli][Lifecycle]], and every handle to it calls into that lifecycle when it is
+[[file:../lib/kernel/object_system/management/Lifecycle.mli][Lifecycle]], and every handle to it calls into that lifecycle when it is
 copied or released.
 
 - =null= is for objects with nothing to release, either because storage
@@ -108,7 +108,7 @@ it replaces. A destroyed namespace releases every entry. A caller that
 still needs a handle after registering it registers a =Handle.copy=.
 
 Walking a path opens a handle at every step, and the walk has to release
-all of them except the last. [[file:../lib/kernel/Path.ml][Path]] does this with an autorelease pool,
+all of them except the last. [[file:../lib/kernel/object_system/Path.ml][Path]] does this with an autorelease pool,
 named after the [[https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/MemoryMgmt/Articles/mmAutoreleasePools.html][Cocoa]] mechanism. Each handle found along the way goes
 into the pool, and the pool releases them when the walk ends. =Handle.keep=
 takes the handle the walk returns back out of the pool, and the caller
