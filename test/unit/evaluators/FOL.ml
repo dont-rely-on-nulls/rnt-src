@@ -1,3 +1,4 @@
+open Rnt.Kernel.Object_system
 open Rnt
 
 module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = struct
@@ -15,13 +16,13 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
     { Concepts.Tuple.type_= "employee";
       attributes= BatMap.String.singleton "name" (Concepts.Value.String name) }
 
-  let employees = Rnt.Evaluators.FOL.Base Kernel.Path.("employee" @/ this)
+  let employees = Rnt.Evaluators.FOL.Base Kernel.Object_system.Path.("employee" @/ this)
   let names = Rnt.Evaluators.FOL.Project (employees, BatFingerTree.singleton "name")
 
   let heading =
     BatMap.String.singleton "name" {Protocols.Schematics.domain= "string"; provenance= []}
 
-  let directory entries = Kernel.Prototype.(mixture [Directory.of_properties entries])
+  let directory entries = Kernel.Object_system.Prototype.(mixture [Directory.of_properties entries])
 
   let eval within term =
     let open Utilities.Result in
@@ -91,13 +92,13 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
       [["name", Concepts.Value.String "Alaric"]]
       (bindings projected)
 
-  module E = Kernel.EphemeralRelation.Make (S)
+  module E = Kernel.Object_system.EphemeralRelation.Make (S)
 
   let store conn term = E.persist conn ~name:"stored" (Rnt.Evaluators.FOL.program term) heading
 
   let namespace entries =
     let open Utilities.Result in
-    let root = Kernel.Namespace.make () in
+    let root = Kernel.Object_system.Namespace.make () in
     let* registry = Protocols.Handle.require Protocols.Registry.from root in
     let* _ =
       List.fold_left
@@ -115,7 +116,9 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
         let* relation = H.relation conn ["name"; "age"] [employee "Alaric" 42] in
         let* stored = store conn names in
         let* root = namespace ["employee", relation; "stored", stored] in
-        let* plan = Rnt.Evaluators.FOL.(instantiate root (Base Kernel.Path.("stored" @/ this))) in
+        let* plan =
+          Rnt.Evaluators.FOL.(instantiate root (Base Kernel.Object_system.Path.("stored" @/ this)))
+        in
         let* result = Rnt.Evaluators.FOL.execute plan in
         drain result
       end
@@ -136,7 +139,8 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
         let* system = namespace ["evaluator", evaluators] in
         let* root = namespace ["system", system] in
         let* within = namespace ["employee", relation] in
-        Kernel.EphemeralRelation.of_program ~within heading (Rnt.Evaluators.FOL.program ~root names)
+        Kernel.Object_system.EphemeralRelation.of_program ~within heading
+          (Rnt.Evaluators.FOL.program ~root names)
         |> drain
       end
       |> Helpers.condition_as_failure
@@ -151,7 +155,7 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
     Helpers.refuses "the expansion stopped at the cycle" "cyclic-program"
       begin
         let open Utilities.Result in
-        let stored_path = Kernel.Path.("stored" @/ this) in
+        let stored_path = Kernel.Object_system.Path.("stored" @/ this) in
         let* stored = store conn (Rnt.Evaluators.FOL.Base stored_path) in
         let* root = namespace ["stored", stored] in
         Rnt.Evaluators.FOL.(instantiate root (Base stored_path))
@@ -199,9 +203,11 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
   module F = Rnt.Evaluators.FOL
 
   let indexed ?(scanned = ref false) ?(looked = ref []) modes =
-    let cursor tuples = Kernel.Generator.cursor_of (fun ~yield -> List.iter yield tuples; Ok ()) in
+    let cursor tuples =
+      Kernel.Object_system.Generator.cursor_of (fun ~yield -> List.iter yield tuples; Ok ())
+    in
     let schema domain = {Protocols.Schematics.domain; provenance= []} in
-    Kernel.Prototype.mixture
+    Kernel.Object_system.Prototype.mixture
       Protocols.
         [ Relation.make
             object
@@ -330,7 +336,8 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
         let* stored = store conn inner in
         let* root = namespace ["employee", relation; "stored", stored] in
         let* plan =
-          F.instantiate root (F.Where (F.Base Kernel.Path.("stored" @/ this), called "Gunther"))
+          F.instantiate root
+            (F.Where (F.Base Kernel.Object_system.Path.("stored" @/ this), called "Gunther"))
         in
         let pushed =
           match plan with
@@ -374,10 +381,11 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
           attributes= BatMap.String.singleton "value" (Concepts.Value.Integer n) };
       count ~yield (n + 1)
     in
-    Kernel.EphemeralRelation.instantiate description
+    Kernel.Object_system.EphemeralRelation.instantiate description
       ~modes:(fun () -> Ok [Concepts.(Mode.mode [] Cardinality.Countable)])
-      (Kernel.EphemeralRelation.temporary description)
-      (fun () -> Ok (Kernel.Generator.cursor_of ~finally:(fun () -> closed := true) (count 0)))
+      (Kernel.Object_system.EphemeralRelation.temporary description)
+      (fun () ->
+        Ok (Kernel.Object_system.Generator.cursor_of ~finally:(fun () -> closed := true) (count 0)) )
 
   let values source =
     Rnt.Evaluators.FOL.(execute (Project (Base source, BatFingerTree.singleton "value")))
@@ -423,10 +431,10 @@ module Make (S : Abstract.Storage.STORAGE) (C : Helpers.Storage.CONFIGURATOR) = 
         end
     in
     let relation =
-      Kernel.EphemeralRelation.instantiate ~inputs:[tracker] heading
+      Kernel.Object_system.EphemeralRelation.instantiate ~inputs:[tracker] heading
         ~modes:(fun () -> Ok [])
-        (Kernel.EphemeralRelation.temporary heading)
-        (fun () -> Ok (Kernel.Generator.cursor_of (fun ~yield:_ -> Ok ())))
+        (Kernel.Object_system.EphemeralRelation.temporary heading)
+        (fun () -> Ok (Kernel.Object_system.Generator.cursor_of (fun ~yield:_ -> Ok ())))
     in
     let result = Rnt.Evaluators.FOL.(execute (Base relation)) |> Helpers.condition_as_failure in
     check bool "the relation in the plan lives as long as the result" false !released;

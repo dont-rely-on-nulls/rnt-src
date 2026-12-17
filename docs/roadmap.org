@@ -15,9 +15,9 @@ own tests.
   or by reading, never by reading without end.
 - Admission refuses to judge a denial that does not end, and stops at
   one witness per denial.
-- [[file:../lib/kernel/Merkle.ml][Merkle]] walks a range of keys, from a key and until a predicate.
+- [[file:../lib/kernel/persistence/Merkle.ml][Merkle]] walks a range of keys, from a key and until a predicate.
 - A substantial relation keeps an index on each attribute, declares
-  ={a; Finite}= for each, and answers =lookup= through the [[file:../lib/protocols/Indexed.mli][Indexed]]
+  ={a; Finite}= for each, and answers =lookup= through the [[file:../lib/kernel/object_system/protocols/Indexed.mli][Indexed]]
   protocol. See [[file:partial-bindings.org::*What RNT has][partial bindings]].
 - FOL restricts a plan with =Where=, pushes the restriction below the
   projections that keep its attributes, and reads an index when its
@@ -45,13 +45,13 @@ puts on it.
 
 * 2. Tuple deltas
 The checks in the next steps start from the tuples a commit inserted and
-deleted. [[file:../lib/kernel/Path.mli][Path.diff]] names the relations that changed between two states,
+deleted. [[file:../lib/kernel/object_system/Path.mli][Path.diff]] names the relations that changed between two states,
 and stops at subtrees with equal addresses. The same walk over the two
 tuple sets of a relation finds the tuples that changed inside it, since
 a prolly tree shares every unchanged subtree.
 
 A commit should also be able to carry such a change rather than a whole
-relation. Today [[file:../lib/kernel/Scope.mli][Scope.publish]] binds whole relations, so adding one
+relation. Today [[file:../lib/kernel/sessions/Scope.mli][Scope.publish]] binds whole relations, so adding one
 tuple means reading the relation into a literal first. A [[file:partial-bindings.org::*Delta relations][delta
 relation]], a stored base with tuples to insert and delete, would let
 admission apply the change to the base's tuple set and indexes alone.
@@ -139,7 +139,7 @@ These do not block the steps above.
 - Evaluators should declare capability tags, such as =dml=, and the
   registry should index them.
 - Programs that change state have no result protocol.
-- Once [[file:../lib/kernel/Merkle.ml][Merkle]] chunking depends only on the tuples a tree holds,
+- Once [[file:../lib/kernel/persistence/Merkle.ml][Merkle]] chunking depends only on the tuples a tree holds,
   maintenance can be checked by comparing addresses instead of tuples.
 - A leaked handle's finalizer can dereference a handle that was already
   invalidated, so tests fail with =Attempt to dereference an invalid
@@ -147,6 +147,6 @@ These do not block the steps above.
   the size of the minor heap.
 - The signatures in [[file:object-system.org][the object system]] predate the code.
 - Stores mount as [[file:drives.org][drives]] =\system\A=, =\system\B=, and so on. A branch
-  is a [[file:../lib/kernel/Merkle.ml][Merkle]] tree over one storage, so it cannot hold relations
+  is a [[file:../lib/kernel/persistence/Merkle.ml][Merkle]] tree over one storage, so it cannot hold relations
   from two drives: that needs pointers that cross stores. Until then a
   relation lives whole in one drive.

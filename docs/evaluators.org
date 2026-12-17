@@ -15,7 +15,7 @@ read each other's results. Programs and evaluators are how it does both.
 
 * Programs
 The kernel holds, stores and runs programs whose structure it cannot
-know. A [[file:../lib/kernel/Program.ml][program]] is therefore an image, in the manner of a Windows
+know. A [[file:../lib/kernel/object_system/Program.ml][program]] is therefore an image, in the manner of a Windows
 [[https://en.wikipedia.org/wiki/Portable_Executable][Portable Executable]], whose header tells the loader which subsystem
 runs it.
 
@@ -36,7 +36,7 @@ no encoding in between. The evaluator name is the one string a program
 carries, because the kernel looks evaluators up by name and storage can
 keep a name but not a constructor.
 
-Every program speaks [[file:../lib/protocols/Executable.mli][Executable]], and a program built with a root can run.
+Every program speaks [[file:../lib/kernel/object_system/protocols/Executable.mli][Executable]], and a program built with a root can run.
 
 #+begin_src ocaml
 method invoke : Handle.t list -> within:Handle.t -> (Handle.t, condition) result
@@ -51,7 +51,7 @@ with =unloaded-program=. A name with nothing registered under it fails with
 =no-evaluator=.
 
 * Evaluators
-An evaluator is an object with the [[file:../lib/protocols/Evaluator.mli][Evaluator]] protocol.
+An evaluator is an object with the [[file:../lib/kernel/object_system/protocols/Evaluator.mli][Evaluator]] protocol.
 
 #+begin_src ocaml
 method parse : string -> (kind, condition) result
@@ -129,7 +129,7 @@ resource accounting are not implemented.
 * Results
 Programs in different languages can read each other's results only if
 those results share one interface. The result of every program is an
-[[file:../lib/kernel/EphemeralRelation.ml][ephemeral relation]]. It describes its heading, declares its [[file:modes.org][modes]] and
+[[file:../lib/kernel/object_system/EphemeralRelation.ml][ephemeral relation]]. It describes its heading, declares its [[file:modes.org][modes]] and
 answers membership. Enumerating it gives a cursor, so operators stack
 as cursors over cursors, as in Graefe's Volcano iterator model
 ("Volcano, an Extensible and Parallel Query Evaluation System", 1994),
@@ -203,7 +203,7 @@ callee's results meet its needs.
 * Registration
 The system's evaluators are registered at initialization, under
 =\system\evaluator=. A subsystem mounts its own root with
-[[file:../lib/kernel/Initialization.mli][Initialization.mount]], which holds =\[name]\evaluator=, and registers
+[[file:../lib/kernel/object_system/ObjectManager.mli][ObjectManager.mount]], which holds =\[name]\evaluator=, and registers
 its evaluators there. Its programs then name them as =name:language=. A
 foreign registration path is a later concern.
 

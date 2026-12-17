@@ -1,7 +1,12 @@
 (include_subdirs qualified)
 
+(library
+ (name helpers)
+ (modules Helpers)
+ (libraries rnt alcotest batteries))
+
 (test
  (name test_rnt)
- (libraries rnt subsystem alcotest qcheck-core qcheck-alcotest batteries)
- (deps
-  (glob_files integration/beam/*.erl)))
+ (modules
+  (:standard \ Helpers))
+ (libraries rnt helpers alcotest qcheck-core qcheck-alcotest batteries))

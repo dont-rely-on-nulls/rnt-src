@@ -21,7 +21,7 @@ Each multigroup holds its denials beside its schemas.
 #+end_example
 
 A multigroup stores a denial the way a schema stores a relation. An
-[[file:../lib/kernel/EphemeralRelation.ml][ephemeral relation]] that wraps a [[file:../lib/kernel/Program.ml][program]] becomes the program's
+[[file:../lib/kernel/object_system/EphemeralRelation.ml][ephemeral relation]] that wraps a [[file:../lib/kernel/object_system/Program.ml][program]] becomes the program's
 evaluator name and source, and any other relation becomes its tuples. A
 program is the usual case, because a rule has to be computed against
 the state it judges. When a branch reads the denial back, the
@@ -31,7 +31,7 @@ through. The same denial therefore reads one state through the head
 and another through =previous=.
 
 * Judging a state
-[[file:../lib/protocols/Admission.mli][Admission]] is the protocol that judges a state.
+[[file:../lib/kernel/object_system/protocols/Admission.mli][Admission]] is the protocol that judges a state.
 
 #+begin_src ocaml
 type violations = (string * Concepts.Tuple.t) list
@@ -126,7 +126,7 @@ made it, so a rule written in one language guards data written from
 all of them.
 
 * Publishing denials
-[[file:../lib/kernel/Scope.mli][Scope.publish]] binds denials with its relations, in the same state.
+[[file:../lib/kernel/sessions/Scope.mli][Scope.publish]] binds denials with its relations, in the same state.
 
 #+begin_src ocaml
 Scope.publish root ~branch:"master" ~home:library
@@ -142,7 +142,7 @@ be installed either, since the state that holds it cannot be admitted.
 
 * Judging a state without landing it
 A subsystem that wants to know whether a change would be admitted builds
-the state with [[file:../lib/kernel/Path.mli][Path.assoc_all]] and asks it.
+the state with [[file:../lib/kernel/object_system/Path.mli][Path.assoc_all]] and asks it.
 
 #+begin_src ocaml
 let* next = Path.assoc_all head [Scope.relations library, "book", Some books] in

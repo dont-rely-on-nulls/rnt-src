@@ -59,6 +59,7 @@ module Toposort (G : GRAPH) : sig
   type error = Cycle of G.node BatFingerTree.t | Duplicate of G.node
 
   val sort : G.node BatFingerTree.t -> (G.node BatFingerTree.t, error) result
+  val describe : key:(G.key -> string) -> G.node BatFingerTree.t -> string
 end
 
 module Fun : sig

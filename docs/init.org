@@ -1,64 +1,88 @@
-The init system is the part of RNT responsible from taking a description of what a live system should look like and instantiating a system that matches this description, constructing and connecting different components as necessary. It is not a supervisor, that is, it is not responsible for maintaining the state of the system once it has been built, although it provides functionality that could support the implementation of a supervisor.
+#+TITLE: System assembly and runtime ownership
 
-More concretely, the role of the init system is to build a *system* out of a set of *components*. *Components* are the description of a building block of systems that can either require *services* from an existing component, extend an existing component and provide services to other components. A component that extends another component implicitly requires that component. Components, through this provision and requirement relationship, form a directed acyclic graph. Concretely, a component might look something like this:
+* Building a system
+
+[[file:../lib/init/Configuration.ml][Configuration]] selects builders from the configuration tags. Each builder
+parses its own configuration. The prelude creates a fresh namespace and
+the listener and supervision components for this system. The caller
+supplies the connection handler.
+
+[[file:../lib/init/Component.mli][Component]] ties an extension to a typed provision. A component that
+extends another must finish mounting before the recipient consumes the
+extension. For example, each transport contributes an endpoint opener.
+The listener opens those endpoints and contributes one service with a
+worker per endpoint. Only after every mount succeeds may workers start.
+
+An entry is an input to assembly. Instantiation consumes the entries and
+returns an opaque running system. To inspect the tree while that system
+is live, borrow its registry with the following expression.
 
 #+begin_src ocaml
-type service = ..
-
-type component =
-  { provides: service BatSet.t;
-    requires: service BatSet.t;
-    (* extends: extension list; *)
-    construct: (service, Handle.t) BatMap.t -> (Handle.t, Concepts.Condition.condition) result }
-
-
-
-module type SUBSYSTEM = struct
-  type t
-  val create : unit -> t
-  val destroy : t -> unit
-end
-
-module MySubsystem : SUBSYSTEM = struct
-
-end
-
-
-
-type ('a, 'b) service = ..
-
-type ('a, 'b) service += ServiceThatTakesAnInt
-let makeServiceThatTakesAnInt : int service = ServiceThatTakesAnInt
-
-type ('a, 'b) extension = ('a, 'b) service * ('a -> ('b, Concepts.Condition.condition) result)
-
-type component =
-  { provides: service;
-    extends: extension BatSet.t
-    extend: ()}
-
-let _ = Component.make
-	      ~provides:MySubsystem
-          ~extends:[extend Subsystem (fun h ->
-                        MySubsystem.make <><>)]
-
-let _ = Component.make
-	      ~requires:[SubsystemRegistry]
-          ~provides:[MySubsystem]
-          ~mount:(fun h ->
-            let myself = MySubstystem.make <><> in
-            SubssystemRegistry.register myself;
-            myself)
-          ~unmount:(fun h myself ->
-            Lifecycle.destroy myself)
-
-(* options:
-   - object destroy itself on unmount through lifecycles
-     - would require us to be able to notify the owner, which would mean we have to know who the owner is
- ,*)
-
-
-
-type component =
-  { ex}
+Init.Component.find Init.Registry.provision system
 #+end_src
+
+The returned handle belongs to the component. Release the system once,
+after all borrowers have finished.
+
+* Objects and names
+
+=Kernel.Object_system= supplies handles, lifetime policies and identity. A
+protocol interface borrows its handle. It also supplies paths,
+namespaces and the object manager. Each namespace implements =Directory=
+and =Registry=. A successful namespace insertion moves the supplied
+handle. A rejected insertion leaves that handle with the caller.
+
+[[file:../lib/kernel/object_system/ObjectManager.mli][ObjectManager]] builds an ordinary namespace as the root. Giving a
+consumer a subtree limits where its relative lookups start. No process
+or global variable is needed to resolve a name.
+
+| Path | Contents |
+|------+----------|
+| =\system\service= | One directory per registered service |
+| =\system\service\listener= | Processes serving configured endpoints |
+| =\system\process= | Published processes keyed by their object hashes |
+| =\system\session= | Session bindings |
+| =\system\evaluator= | Evaluators registered for this system |
+| =\system\application= | Application bindings |
+| =\system\A\branch= | Branch manager when drive A is mounted |
+
+* Execution and supervision
+
+A service has a name and zero or more worker entry points. The supervisor
+registers all names before spawning workers. A service directory has
+its own identity. A worker appears under the same key in that directory
+and the system process directory. Both entries refer to the same object.
+A worker that exits remains observable until withdrawal. The supervisor
+starts and stops workers without imposing a restart policy.
+
+[[file:../lib/kernel/object_system/Process.mli][Process.PROCESS_MANAGER]] defines the common spawn contract. =Process= implements
+it with threads. Initialization supplies =Backend.UnixStop= for cooperative termination. A directly spawned task can remain private. Its owner
+can publish it with =ProcessManager.register=. Each publication owns a
+copy and returns an action that withdraws the binding if it still
+identifies that object.
+
+[[file:../lib/kernel/sessions/SessionManager.mli][SessionManager.within]] scopes a process manager to an explicit session.
+Each spawn copies the session handle before launch and installs the
+session inside the worker. [[file:../lib/kernel/execution/Invocation.mli][Invocation.spawn]] also copies the executable,
+inputs and working directory. The caller must keep the evaluator root
+alive. The result belongs to the worker and is lent to its consumer.
+The worker reports a structured failure through =Protocols.Process=.
+
+Termination is cooperative. A stop request wakes a listener waiting in
+accept. The current handler and any evaluator already executing must
+return before shutdown can finish. The transport owns both channels and
+closes them when the handler returns or raises.
+
+* Rollback and shutdown
+
+A successful activation returns a stop action. A failed activation
+undoes its partial work. The supervisor signals every worker before
+joining any of them, then withdraws the two sets of process bindings and
+the service registrations. All stop actions run before mounted resources
+are released in reverse order.
+
+The storage component owns its connection. [[file:../lib/kernel/branches/Drive.mli][Drive]] registers a branch
+manager under the selected drive letter and borrows the root for
+evaluator lookup. The registry releases its tree before the storage
+component disconnects. Finish all work using storage-backed objects
+before releasing the system.

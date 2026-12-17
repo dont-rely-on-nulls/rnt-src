@@ -1,7 +1,7 @@
 #+TITLE: Incremental maintenance
 
 * Purpose
-An [[file:../lib/kernel/EphemeralRelation.ml][ephemeral relation]] is computed when it is read. That is right for a
+An [[file:../lib/kernel/object_system/EphemeralRelation.ml][ephemeral relation]] is computed when it is read. That is right for a
 relation read rarely, and wrong for one read on every commit or over a
 large input, where each read repeats the whole computation. A
 materialized ephemeral relation would store its tuples, so that reading
@@ -76,7 +76,7 @@ filtered scan. Other pieces are shared with incremental denial checking.
 1. Read sets, so that RNT knows which relations a derived relation
    reads and how their attributes line up with its own, and can tell
    which relations a commit touches.
-2. Tuple deltas. [[file:../lib/kernel/Path.mli][Path.diff]] names the relations that changed between
+2. Tuple deltas. [[file:../lib/kernel/object_system/Path.mli][Path.diff]] names the relations that changed between
    two states, and skips subtrees with equal addresses. The tuples that
    changed inside a relation can be found the same way, by diffing its
    two tuple sets, since a prolly tree shares every unchanged subtree.
@@ -103,5 +103,5 @@ on the tuples it holds, and not on the order they were inserted in, a
 maintained relation and the same relation recomputed from scratch would
 have equal addresses exactly when maintenance was correct, and
 comparing the two addresses would test the delta rules completely. The
-chunking in [[file:../lib/kernel/Merkle.ml][Merkle]] is still naive and does not promise that, so until
+chunking in [[file:../lib/kernel/persistence/Merkle.ml][Merkle]] is still naive and does not promise that, so until
 it does, the test has to compare the tuples themselves.

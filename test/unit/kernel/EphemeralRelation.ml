@@ -1,7 +1,8 @@
+open Rnt.Kernel.Object_system
 open Alcotest
 module Concepts = Rnt.Concepts
-module Protocols = Rnt.Protocols
-module Ephemeral = Rnt.Kernel.EphemeralRelation
+module Protocols = Rnt.Kernel.Object_system.Protocols
+module Ephemeral = Rnt.Kernel.Object_system.EphemeralRelation
 
 let member n =
   { Concepts.Tuple.type_= "example";
@@ -14,22 +15,27 @@ let description =
 
 let temporary = Ephemeral.temporary description
 
-let over ?inputs ?(value = temporary) members =
+let make ?inputs ?(value = temporary) members =
   Ephemeral.instantiate ?inputs description value
     ~modes:(fun () -> Ok [Concepts.(Mode.mode [] (Cardinality.bounded (List.length members)))])
-    (fun () -> Ok (Rnt.Kernel.Generator.cursor_of (fun ~yield -> List.iter yield members; Ok ())))
+    (fun () ->
+      Ok
+        (Rnt.Kernel.Object_system.Generator.cursor_of (fun ~yield -> List.iter yield members; Ok ())) )
+
+let over ?value members = Protocols.Handle.autorelease (make ?value members)
 
 let endless () =
   Ephemeral.instantiate description temporary
     ~modes:(fun () -> Ok [Concepts.(Mode.mode [] Cardinality.Countable)])
     (fun () ->
       Ok
-        (Rnt.Kernel.Generator.cursor_of (fun ~yield ->
+        (Rnt.Kernel.Object_system.Generator.cursor_of (fun ~yield ->
              let rec from n =
                yield (member n);
                from (n + 1)
              in
              from 0 ) ) )
+  |> Protocols.Handle.autorelease
 
 let values tuples =
   BatFingerTree.to_list tuples
@@ -116,21 +122,32 @@ let releasing_releases_its_inputs () =
   let released = ref false in
   let input =
     object
-      inherit Rnt.Kernel.Lifecycle.null
-      inherit Rnt.Kernel.Identity.of_id
+      inherit Management.Lifecycle.null
+      inherit Management.Identity.of_id
       method! release = released := true
       method to_string = "input"
       method protocols : Protocols.Handle.protocol list = []
     end
   in
-  let relation = over ~inputs:[Protocols.Handle.make input] [] in
+  let relation = make ~inputs:[Protocols.Handle.make input] [] in
   check bool "an input is held while the relation lives" false !released;
   Protocols.Handle.release relation;
   check bool "and released with it" true !released
 
+let fixture_cleanup () =
+  let borrowed =
+    Protocols.Handle.with_autorelease (fun () ->
+        List.map Protocols.Handle.borrow [over []; endless ()] )
+  in
+  List.iter (fun borrow -> check bool "fixture released" true (Option.is_none (borrow ()))) borrowed
+
 let suites () =
+  let test_case name speed f =
+    Alcotest.test_case name speed (fun () -> Protocols.Handle.with_autorelease f)
+  in
   [ ( "kernel/ephemeral-relation",
-      [ test_case "enumerates-every-member" `Quick enumerates_every_member;
+      [ test_case "fixture cleanup" `Quick fixture_cleanup;
+        test_case "enumerates-every-member" `Quick enumerates_every_member;
         test_case "decides-membership" `Quick decides_membership;
         test_case "refuses-to-scan-without-end" `Quick refuses_to_scan_without_end;
         test_case "describes-itself" `Quick describes_itself;

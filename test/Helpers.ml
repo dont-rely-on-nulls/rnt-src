@@ -34,7 +34,7 @@ let value = Alcotest.testable pp_value Concepts.Value.equal
 (* the titles a relation of books holds, in order *)
 let titles relation =
   let open Utilities.Result in
-  let* _, tuples = Protocols.Relation.read relation in
+  let* _, tuples = Kernel.Object_system.Protocols.Relation.read relation in
   Ok
     ( tuples
     |> List.map (fun tuple -> BatMap.String.find "title" tuple.Concepts.Tuple.attributes)
@@ -53,8 +53,8 @@ module Storage = struct
   end
 
   module Make (S : Abstract.Storage.STORAGE) (C : CONFIGURATOR) = struct
-    module SI = Kernel.Storage.Make (S)
-    module SR = Kernel.SubstantialRelation.Make (S)
+    module SI = Kernel.Persistence.Storage.Make (S)
+    module SR = Kernel.Object_system.SubstantialRelation.Make (S)
 
     let connect term =
       let open Utilities.Result in
@@ -71,7 +71,8 @@ module Storage = struct
       let description =
         BatMap.String.of_list
           (List.map
-             (fun a -> a, {Protocols.Schematics.domain= "string"; provenance= []})
+             (fun a ->
+               a, {Kernel.Object_system.Protocols.Schematics.domain= "string"; provenance= []} )
              attributes )
       in
       let* value = SI.with_transaction conn (fun tx -> SR.store tx description tuples) in
@@ -92,13 +93,13 @@ end
 let root ?(evaluators = ["fol", Evaluators.FOL.make ()]) () =
   let module LMDB = Backend.Storage.LMDB in
   let module H = Storage.Make (LMDB) (Storage.LMDB_Configurator) in
-  let module I = Kernel.Initialization.Make (LMDB) in
+  let module Drive = Kernel.Branches.Drive.Make (LMDB) in
   let open Utilities.Result in
   let directory = Filename.temp_dir "rnt-scratch" "" in
   let* connection = H.connect (Storage.LMDB_Configurator.configure directory) in
   at_exit (fun () ->
       LMDB.disconnect connection;
       try recursively_remove directory with Sys_error _ -> () );
-  let* root = Kernel.Initialization.system ~evaluators () in
-  let* () = I.drive root "A" connection in
+  let* root = Kernel.Object_system.ObjectManager.create ~evaluators () in
+  let* () = Drive.mount root "A" connection in
   Ok root

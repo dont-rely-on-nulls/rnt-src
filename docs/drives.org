@@ -31,7 +31,7 @@ they stay beside the drives.
 └─ application
 #+end_example
 
-A branch is a [[file:../lib/kernel/Merkle.ml][Merkle]] tree over one storage, so it already belongs to
+A branch is a [[file:../lib/kernel/persistence/Merkle.ml][Merkle]] tree over one storage, so it already belongs to
 one drive. A drive is a forest of branches with its own history in its
 own backend; that is what showing it in the tree gives.
 
