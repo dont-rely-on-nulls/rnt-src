@@ -55,11 +55,12 @@ and the system process directory. Both entries refer to the same object.
 A worker that exits remains observable until withdrawal. The supervisor
 starts and stops workers without imposing a restart policy.
 
-[[file:../lib/kernel/object_system/Process.mli][Process.PROCESS_MANAGER]] defines the common spawn contract. =Process= implements
-it with threads. Initialization supplies =Backend.UnixStop= for cooperative termination. A directly spawned task can remain private. Its owner
-can publish it with =ProcessManager.register=. Each publication owns a
-copy and returns an action that withdraws the binding if it still
-identifies that object.
+[[file:../lib/kernel/object_system/Process.mli][Process.PROCESS_MANAGER]] defines the common spawn contract. =Process=
+implements it with threads. Initialization supplies
+=Backend.Stop.FileDescriptor= for cooperative termination. A directly
+spawned task can remain private. Its owner can publish it with
+=ProcessManager.register=. Each publication owns a copy and returns an
+action that withdraws the binding if it still identifies that object.
 
 [[file:../lib/kernel/sessions/SessionManager.mli][SessionManager.within]] scopes a process manager to an explicit session.
 Each spawn copies the session handle before launch and installs the

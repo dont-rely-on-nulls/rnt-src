@@ -3,7 +3,7 @@ open Rnt
 open Alcotest
 open Protocols
 module C = Rnt.Init.Component
-module Native = Rnt.Kernel.Object_system.Process.Make (Backend.UnixStop)
+module Native = Rnt.Kernel.Object_system.Process.Make (Backend.Stop.FileDescriptor)
 
 let exercise fail_at count =
   let events = ref [] in

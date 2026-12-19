@@ -16,6 +16,7 @@ module Make (T : Abstract.Transport.TRANSPORT) = struct
           match T.accept endpoint ~until:stop with
           | None -> Ok ()
           | Some connection ->
+             (* FIXME: this will block until this connection releases, no? *)
               T.with_channels connection handler;
               run ~stop
         in
