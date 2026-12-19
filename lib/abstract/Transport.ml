@@ -1,3 +1,7 @@
+(*
+ * FIXME: we shouldn't require that the configuration be a UNIX socket
+ * address, as a transport needn't be a UNIX socket at all!
+ *)
 module type ADDRESS = Concepts.Configuration.CONFIGURABLE with type configuration = Unix.sockaddr
 
 module type TRANSPORT = sig
