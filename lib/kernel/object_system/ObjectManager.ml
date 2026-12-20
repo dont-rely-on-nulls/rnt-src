@@ -37,6 +37,7 @@ let create ?(evaluators = []) () =
   let* system =
     namespace
       [ "evaluator", evaluator;
+        (* FIXME: these should not be namespaces at all, but rather instances of whoever maintains them! *)
         "session", Namespace.make ();
         "application", Namespace.make ();
         "service", Namespace.make ();
